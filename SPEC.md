@@ -20,7 +20,7 @@ El diseño y la implementación deben seguir el paradigma de programación orien
   - Redundancia en dos máquinas para todos los componentes excepto la web, al menos 5 mejoras de performance medidas, pruebas de carga (1 vs 2 servidores, usuarios concurrentes), pruebas unitarias con cobertura ≥ 90% y pruebas funcionales con Playwright en el pipeline.
 
 ## Tecnologías
-- C++17 + CMake
+- C++20 + CMake
 - Node.js 20, React + TypeScript
 - MongoDB
 - FFmpeg
