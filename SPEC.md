@@ -21,7 +21,7 @@ El diseño y la implementación deben seguir el paradigma de programación orien
 
 ## Tecnologías
 - C++20 + CMake
-- Node.js 20, React + TypeScript
+- Node.js 24, React + TypeScript
 - MongoDB
 - FFmpeg
 - Shaka Player o Dash.js (por definir)
