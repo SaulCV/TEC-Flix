@@ -164,6 +164,15 @@ La implementación deberá gestionar los errores esperados sin provocar el cierr
 - No se eliminarán archivos preexistentes ajenos a la operación.
 - No se deberá sobrescribir contenido existente sin una política explícita de manejo de conflictos.
 
+### 6.8. Documentación del código
+
+- Las clases, interfaces y métodos públicos deberán documentarse mediante comentarios Doxygen en español.
+- La documentación deberá explicar la responsabilidad de cada componente, sus parámetros, resultados y condiciones importantes.
+- Las implementaciones que contengan lógica compleja deberán incluir comentarios que expliquen decisiones técnicas no evidentes.
+- No se agregarán comentarios redundantes que simplemente repitan las instrucciones del código.
+- Los nombres de clases, métodos y variables se mantendrán en inglés.
+- Los agentes de IA deberán respetar estas convenciones en todas las implementaciones de DIPT-19.
+
 ## 7. Criterios de aceptación
 
 La tarea DIPT-19 se considerará completada cuando se cumplan las siguientes condiciones:
