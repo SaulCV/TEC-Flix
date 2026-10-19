@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-cpp:
+    name: Compilar servicios C++
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar CMake
+        run: cmake -S cpp -B cpp/build
+
+      - name: Compilar
+        run: cmake --build cpp/build
+
+  build-node:
+    name: Build aplicacion web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: node/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependencias
+        run: npm install
+
+      - name: Build
+        run: npm run build
