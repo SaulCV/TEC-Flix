@@ -1,21 +1,51 @@
-# SPEC — TEC-Flix
+# SPEC — Tecflix
 
 ## Descripción
-Diseño de un servicio tipo streaming utilizando, C++, MongoDB y ReactJS
+Tecflix es un sistema de streaming de video creado para el curso Algoritmos y Estructuras de Datos II (CE 2103) del TEC, II Semestre 2026.
+
+En este sistema se le permitira a los usuarios poder subir videos, determinar si estos son publicos o privados y reproducirlos desde una aplicación web. Cada usuario tendra una cuota de almacenamiento fija; si llegara a alcanzarla no podra subir más videos 
+
+El diseño y la implementación deben seguir el paradigma de programación orientada a objetos.
 
 ## Arquitectura
-- Módulo C++: 
-- Módulo Node.js: 
+- **Módulo C++ (servicios backend, REST APIs):**
+  - **API de Usuarios:** registrar, actualizar, consultar y eliminar usuarios. Guarda los datos en un archivo binario y usa un árbol B en disco para las búsquedas.
+  - **API de Metadata:** gestiona autor, duración, fecha de carga, tema, título, etiquetas y visibilidad de los videos. Guarda los datos en MongoDB. Hace el ordenamiento (título, autor, fecha) y la paginación de los listados.
+  - **API de Streaming:** recibe los videos subidos, los transcodifica con FFmpeg a MPEG-DASH y entrega los segmentos al reproductor.
+- **Módulo Node.js (aplicación web):**
+  - React + TypeScript. Formulario de registro e inicio de sesión, lista paginada y ordenable de videos (propios y públicos), subir/eliminar/editar videos y reproducirlos con Shaka Player o Dash.js.
+- **Dashboard del sistema:**
+  - Todos los componentes generan trazas y métricas con OpenTelemetry, visualizadas en Prometheus, Grafana, Aspire o similar: errores, salud, desempeño de cada componente y estadísticas generales.
+- **Versión 2.0:**
+  - Redundancia en dos máquinas para todos los componentes excepto la web, al menos 5 mejoras de performance medidas, pruebas de carga (1 vs 2 servidores, usuarios concurrentes), pruebas unitarias con cobertura ≥ 90% y pruebas funcionales con Playwright en el pipeline.
 
 ## Tecnologías
-- C++17
-- Node.js 20
+- C++17 + CMake
+- Node.js 20, React + TypeScript
+- MongoDB
+- FFmpeg
+- Shaka Player o Dash.js (por definir)
+- OpenTelemetry + Prometheus/Grafana o Aspire (por definir)
+- GoogleTest (pruebas unitarias C++), Playwright (pruebas funcionales)
 - GitHub Actions (CI)
 
 ## Estructura de carpetas
-- /cpp  → código C++
-- /node → código Node.js
+- /cpp/users-api      → API de Usuarios
+- /cpp/metadata-api   → API de Metadata
+- /cpp/streaming-api  → API de Streaming
+- /cpp/common         → código C++ compartido (HTTP, telemetría)
+- /node/web           → aplicación web React + TypeScript
+- /tests/e2e          → pruebas funcionales (Playwright)
+- /tests/load         → pruebas de carga
+- /docs               → documentación y diagramas
+- /.github/workflows  → pipelines de CI
 
 ## Convenciones
 - Ramas: main (estable), feature/nombre-tarea
+- Solo se integra a main por Pull Request con el pipeline en verde
+- Versiones 1.0 y 2.0 como tags o ramas aparte
 - Commits descriptivos en español
+- Código orientado a objetos; sin malas prácticas (código duplicado, números mágicos, variables globales, credenciales en el código)
+- Configuración (puertos, URLs, credenciales) por variables de entorno
+- Todo el equipo debe poder explicar cualquier parte del código generado con IA
+- El paper del proyecto no se redacta con IA
