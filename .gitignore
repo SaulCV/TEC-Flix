@@ -147,3 +147,9 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+# C++
+cpp/build/
+*.o
+*.out
+*.exe
