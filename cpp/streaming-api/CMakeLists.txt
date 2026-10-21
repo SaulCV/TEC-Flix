@@ -3,6 +3,7 @@
 # enlaza tanto con el ejecutable streaming-api como con las futuras pruebas unitarias.
 add_library(streaming-core STATIC
     src/SystemProcessRunner.cpp
+    src/FFmpegTranscoder.cpp
 )
 
 # C++20 en el objetivo de biblioteca (PUBLIC para propagarlo a quien lo enlace).
@@ -66,6 +67,7 @@ if(TECFLIX_BUILD_TESTS)
     add_executable(streaming-api-tests
         tests/SystemProcessRunnerTest.cpp
         tests/TestChildMain.cpp
+        tests/FFmpegTranscoderTest.cpp
     )
 
     # Hereda C++20 y los encabezados de streaming-core; se enlaza con GTest::gtest
