@@ -51,6 +51,29 @@ int main() {
 
         return crow::response(401, R"({"error": "Unauthorized"})");
     });
+    CROW_ROUTE(app, "/users/<string>/quota").methods(crow::HTTPMethod::GET)
+([&userTree](std::string username) {
+    User query(username, "");
+    User result;
+
+    // Si el usuario existe en el B-Tree
+    if (userTree.search(query, result)) {
+        long long max_quota_bytes = result.max_quota_bytes;
+        long long used_bytes = result.used_bytes;
+        long long available_bytes = max_quota_bytes > used_bytes ? (max_quota_bytes - used_bytes) : 0;
+
+        crow::json::wvalue response_json;
+        response_json["username"] = username;
+        response_json["max_quota_bytes"] = max_quota_bytes;
+        response_json["used_bytes"] = used_bytes;
+        response_json["available_bytes"] = available_bytes;
+
+        return crow::response(200, response_json);
+    }
+
+    // Si el usuario no existe, retornar 404
+    return crow::response(404, "Usuario no encontrado");
+});
 
     app.port(18080).multithreaded().run();
 }
