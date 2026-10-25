@@ -21,7 +21,7 @@ El diseño y la implementación deben seguir el paradigma de programación orien
 
 ## Tecnologías
 - C++20 + CMake
-- Node.js 20, React + TypeScript
+- Node.js 24, React + TypeScript
 - MongoDB
 - FFmpeg
 - Shaka Player o Dash.js (por definir)
@@ -49,3 +49,20 @@ El diseño y la implementación deben seguir el paradigma de programación orien
 - Configuración (puertos, URLs, credenciales) por variables de entorno
 - Todo el equipo debe poder explicar cualquier parte del código generado con IA
 - El paper del proyecto no se redacta con IA
+
+## Selectores para pruebas E2E
+Las pruebas E2E (Playwright) identifican los elementos por clases CSS fijas.
+Estas clases no se renombran ni se eliminan al cambiar el diseño; los estilos usan otras clases.
+
+| Elemento | Clase |
+|---|---|
+| Campo de correo | login-email |
+| Campo de contraseña | login-password |
+| Botón de iniciar sesión | login-submit |
+| Enlace a registro | register-link |
+| Lista del catálogo | video-list |
+| Tarjeta de cada video | video-card |
+| Título del video | video-title |
+| Autor del video | video-author |
+| Selector de ordenamiento | sort-select |
+| Paginación | pagination |
