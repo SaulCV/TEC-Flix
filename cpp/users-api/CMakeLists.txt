@@ -31,8 +31,7 @@ FetchContent_MakeAvailable(Crow)
 add_executable(users-api
         src/btree/BTreeNode.hpp
         src/btree/BTree.hpp
-        src/api/main.cpp
-        include/models/User.hpp
+        src/btree/main.cpp
 )
 
 
