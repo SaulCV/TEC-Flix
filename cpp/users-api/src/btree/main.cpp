@@ -34,6 +34,5 @@ int main() {
     if (userTree.search(query, result)) {
         std::cout << "Usuario encontrado: " << result.username << std::endl;
     }
-
     return 0;
 }

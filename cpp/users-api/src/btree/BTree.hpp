@@ -182,6 +182,7 @@ public:
                 insertNonFull(header.rootOffset, rootNode, key);
             }
         }
+        file.flush();
     }
 
     bool search(const T& key, T& result) {
