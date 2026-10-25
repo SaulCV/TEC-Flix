@@ -36,10 +36,16 @@ add_executable(users-api
 
 
 find_package(Threads REQUIRED)
+
+
 target_link_libraries(users-api PRIVATE
         Threads::Threads
         Crow::Crow
-        ws2_32
-        wsock32
-        mswsock
 )
+if(WIN32)
+    target_link_libraries(users-api PRIVATE
+            ws2_32
+            wsock32
+            mswsock
+    )
+endif()
