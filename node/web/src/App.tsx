@@ -62,6 +62,8 @@ function App() {
   );
 }
 
+export default App;
+
 type LoginProps = {
   onLogin: (email: string, password: string) => ReturnType<typeof mockLogin>;
   onRegister: () => void;
