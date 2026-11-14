@@ -6,7 +6,7 @@ struct User {
     static constexpr size_t storage_quota = 1073741824; // 1 GB inmutable
 
     char username[50];
-    char password[64];
+    char password[65]; 
     size_t max_quota_bytes;
     size_t used_bytes;
     bool active;
