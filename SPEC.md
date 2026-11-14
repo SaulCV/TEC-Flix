@@ -39,6 +39,7 @@ El diseño y la implementación deben seguir el paradigma de programación orien
 - /tests/load         → pruebas de carga
 - /docs               → documentación y diagramas
 - /.github/workflows  → pipelines de CI
+- /observability      → dashboard de telemetría (Aspire) con Docker
 
 ## Convenciones
 - Ramas: main (estable), feature/nombre-tarea
@@ -66,3 +67,4 @@ Estas clases no se renombran ni se eliminan al cambiar el diseño; los estilos u
 | Autor del video | video-author |
 | Selector de ordenamiento | sort-select |
 | Paginación | pagination |
+
