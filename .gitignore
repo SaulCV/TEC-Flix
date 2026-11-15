@@ -153,3 +153,7 @@ cpp/build/
 *.o
 *.out
 *.exe
+
+# Configuración de editores
+.idea/
+.vscode/
