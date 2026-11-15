@@ -46,6 +46,7 @@ find_package(Threads REQUIRED)
 
 # 5. Enlazar librerías
 target_link_libraries(users-api
+        common
         Threads::Threads
         Crow::Crow
 )
