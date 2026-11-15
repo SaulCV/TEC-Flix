@@ -21,6 +21,7 @@ target_link_libraries(streaming-core PUBLIC Threads::Threads)
 add_executable(streaming-api
     src/main.cpp
 )
+target_link_libraries(streaming-api PRIVATE common)
 
 # El ejecutable usa la biblioteca del módulo (y hereda su estándar e includes).
 target_link_libraries(streaming-api PRIVATE streaming-core)

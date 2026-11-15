@@ -34,11 +34,11 @@ add_executable(users-api
         src/btree/main.cpp
 )
 
-
 find_package(Threads REQUIRED)
 
 
 target_link_libraries(users-api PRIVATE
+        common
         Threads::Threads
         Crow::Crow
 )
