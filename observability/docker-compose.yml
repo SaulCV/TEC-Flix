@@ -11,3 +11,4 @@ services:
       - DASHBOARD__FRONTEND__AUTHMODE=Unsecured
       # Permite que la app React (en el navegador) envíe datos
       - DASHBOARD__OTLP__CORS__ALLOWEDORIGINS=http://localhost:5173
+      - DASHBOARD__OTLP__CORS__ALLOWEDHEADERS=*
