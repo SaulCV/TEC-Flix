@@ -1,0 +1,13 @@
+services:
+  aspire-dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:latest
+    container_name: tecflix-dashboard
+    ports:
+      - "18888:18888"   # interfaz web del dashboard
+      - "4317:18889"    # recepción OTLP por gRPC
+      - "4318:18890"    # recepción OTLP por HTTP (C++ y React)
+    environment:
+      # Solo para desarrollo local: entra sin pedir contraseña
+      - DASHBOARD__FRONTEND__AUTHMODE=Unsecured
+      # Permite que la app React (en el navegador) envíe datos
+      - DASHBOARD__OTLP__CORS__ALLOWEDORIGINS=http://localhost:5173
