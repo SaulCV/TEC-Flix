@@ -10,9 +10,14 @@
 #include <shared_mutex>
 #include <mutex>
 #include <cstring>
+#include "telemetry.h"
+#include "http_metrics_middleware.h"
 
 int main() {
-    crow::App<crow::CORSHandler> app;
+    Telemetry telemetry("users-api");
+    auto span = telemetry.getTracer()->StartSpan("users-api.startup");
+    crow::App<HttpMetricsMiddleware, crow::CORSHandler> app;
+    app.get_middleware<HttpMetricsMiddleware>().init(telemetry.getMeter());
     auto& cors = app.get_middleware<crow::CORSHandler>();
     cors.global()
         .origin("*")
@@ -280,5 +285,6 @@ int main() {
         return crow::response(200, res);
     });
 
+    span->End();
     app.port(18080).multithreaded().run();
 }

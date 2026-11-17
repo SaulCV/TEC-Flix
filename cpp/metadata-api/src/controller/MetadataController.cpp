@@ -32,7 +32,7 @@ crow::response errorResponse(int status, const std::string& message) {
 
 MetadataController::MetadataController(MetadataService& service) : service_(service) {}
 
-void MetadataController::registerRoutes(crow::App<crow::CORSHandler>& app) {
+void MetadataController::registerRoutes(MetadataApp& app) {
     // 1. Health Check
     CROW_ROUTE(app, "/health").methods("GET"_method)
     ([this]() {

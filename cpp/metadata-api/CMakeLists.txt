@@ -62,6 +62,7 @@ add_library(metadata_core STATIC
 target_include_directories(metadata_core PUBLIC src)
 
 target_link_libraries(metadata_core PUBLIC
+        common
         Threads::Threads
         Crow::Crow
         mongocxx_shared
