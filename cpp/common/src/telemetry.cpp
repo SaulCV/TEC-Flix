@@ -1,44 +1,131 @@
 #include "telemetry.h"
 
+#include <chrono>
+#include <cstdint>
+
 #include "opentelemetry/exporters/otlp/otlp_http_exporter_factory.h"
 #include "opentelemetry/exporters/otlp/otlp_http_exporter_options.h"
+#include "opentelemetry/exporters/otlp/otlp_http_metric_exporter_factory.h"
+#include "opentelemetry/exporters/otlp/otlp_http_metric_exporter_options.h"
+#include "opentelemetry/metrics/observer_result.h"
+#include "opentelemetry/metrics/provider.h"
+#include "opentelemetry/nostd/variant.h"
+#include "opentelemetry/sdk/metrics/export/periodic_exporting_metric_reader_factory.h"
+#include "opentelemetry/sdk/metrics/export/periodic_exporting_metric_reader_options.h"
+#include "opentelemetry/sdk/metrics/meter_provider_factory.h"
+#include "opentelemetry/sdk/metrics/view/view_registry_factory.h"
 #include "opentelemetry/sdk/resource/resource.h"
 #include "opentelemetry/sdk/trace/batch_span_processor_factory.h"
 #include "opentelemetry/sdk/trace/batch_span_processor_options.h"
 #include "opentelemetry/sdk/trace/tracer_provider_factory.h"
 #include "opentelemetry/trace/provider.h"
 
+#include "process_stats.h"
+
 namespace otlp = opentelemetry::exporter::otlp;
 namespace trace_sdk = opentelemetry::sdk::trace;
 namespace trace_api = opentelemetry::trace;
+namespace metrics_sdk = opentelemetry::sdk::metrics;
+namespace metrics_api = opentelemetry::metrics;
 namespace resource_sdk = opentelemetry::sdk::resource;
+namespace nostd = opentelemetry::nostd;
+
+namespace {
+constexpr std::chrono::milliseconds kMetricExportInterval{5000};
+constexpr std::chrono::milliseconds kMetricExportTimeout{2000};
+constexpr int64_t kServiceUp = 1;
+
+// Entrega un valor al resultado de una métrica asíncrona, según su tipo (entero o decimal).
+template <typename T>
+void observe(metrics_api::ObserverResult result, T value) {
+    using ResultPtr = nostd::shared_ptr<metrics_api::ObserverResultT<T>>;
+    if (nostd::holds_alternative<ResultPtr>(result)) {
+        nostd::get<ResultPtr>(result)->Observe(value);
+    }
+}
+
+void observeMemory(metrics_api::ObserverResult result, void* /*state*/) {
+    observe<int64_t>(result, ProcessStats::residentMemoryBytes());
+}
+
+void observeCpuTime(metrics_api::ObserverResult result, void* /*state*/) {
+    observe<double>(result, ProcessStats::cpuTimeSeconds());
+}
+
+void observeServiceUp(metrics_api::ObserverResult result, void* /*state*/) {
+    observe<int64_t>(result, kServiceUp);
+}
+}  // namespace
 
 Telemetry::Telemetry(const std::string& serviceName) : serviceName_(serviceName) {
-    // Usa la variable OTEL_EXPORTER_OTLP_ENDPOINT si existe;
-    // si no, envía a http://localhost:4318 (puerto del dashboard Aspire).
-    otlp::OtlpHttpExporterOptions exporterOptions;
-    auto exporter = otlp::OtlpHttpExporterFactory::Create(exporterOptions);
-
-    trace_sdk::BatchSpanProcessorOptions processorOptions;
-    auto processor = trace_sdk::BatchSpanProcessorFactory::Create(std::move(exporter), processorOptions);
-
     auto resource = resource_sdk::Resource::Create({{"service.name", serviceName_}});
 
-    provider_ = trace_sdk::TracerProviderFactory::Create(std::move(processor), resource);
+    // Trazas: usan OTEL_EXPORTER_OTLP_ENDPOINT si existe; si no, http://localhost:4318
+    otlp::OtlpHttpExporterOptions traceExporterOptions;
+    auto traceExporter = otlp::OtlpHttpExporterFactory::Create(traceExporterOptions);
+    trace_sdk::BatchSpanProcessorOptions processorOptions;
+    auto processor = trace_sdk::BatchSpanProcessorFactory::Create(std::move(traceExporter), processorOptions);
+    tracerProvider_ = trace_sdk::TracerProviderFactory::Create(std::move(processor), resource);
 
-    std::shared_ptr<trace_api::TracerProvider> apiProvider = provider_;
-    trace_api::Provider::SetTracerProvider(apiProvider);
+    std::shared_ptr<trace_api::TracerProvider> apiTracerProvider = tracerProvider_;
+    trace_api::Provider::SetTracerProvider(apiTracerProvider);
+
+    // Métricas: se envían periódicamente al colector
+    otlp::OtlpHttpMetricExporterOptions metricExporterOptions;
+    auto metricExporter = otlp::OtlpHttpMetricExporterFactory::Create(metricExporterOptions);
+    metrics_sdk::PeriodicExportingMetricReaderOptions readerOptions;
+    readerOptions.export_interval_millis = kMetricExportInterval;
+    readerOptions.export_timeout_millis = kMetricExportTimeout;
+    auto reader = metrics_sdk::PeriodicExportingMetricReaderFactory::Create(std::move(metricExporter), readerOptions);
+
+    meterProvider_ = metrics_sdk::MeterProviderFactory::Create(metrics_sdk::ViewRegistryFactory::Create(), resource);
+    meterProvider_->AddMetricReader(std::move(reader));
+
+    std::shared_ptr<metrics_api::MeterProvider> apiMeterProvider = meterProvider_;
+    metrics_api::Provider::SetMeterProvider(apiMeterProvider);
+
+    registerProcessMetrics();
 }
 
 Telemetry::~Telemetry() {
-    if (provider_) {
-        provider_->ForceFlush();
-        provider_->Shutdown();
+    if (meterProvider_) {
+        meterProvider_->ForceFlush();
+        meterProvider_->Shutdown();
     }
-    std::shared_ptr<trace_api::TracerProvider> noProvider;
-    trace_api::Provider::SetTracerProvider(noProvider);
+    if (tracerProvider_) {
+        tracerProvider_->ForceFlush();
+        tracerProvider_->Shutdown();
+    }
+    observables_.clear();
+
+    std::shared_ptr<metrics_api::MeterProvider> noMeterProvider;
+    metrics_api::Provider::SetMeterProvider(noMeterProvider);
+    std::shared_ptr<trace_api::TracerProvider> noTracerProvider;
+    trace_api::Provider::SetTracerProvider(noTracerProvider);
 }
 
 opentelemetry::nostd::shared_ptr<trace_api::Tracer> Telemetry::getTracer() const {
-    return provider_->GetTracer(serviceName_);
+    return tracerProvider_->GetTracer(serviceName_);
+}
+
+opentelemetry::nostd::shared_ptr<metrics_api::Meter> Telemetry::getMeter() const {
+    return meterProvider_->GetMeter(serviceName_);
+}
+
+void Telemetry::registerProcessMetrics() {
+    auto meter = getMeter();
+
+    auto memory = meter->CreateInt64ObservableGauge(
+        "process.memory.usage", "Memoria residente usada por el proceso", "By");
+    memory->AddCallback(observeMemory, nullptr);
+
+    auto cpuTime = meter->CreateDoubleObservableCounter(
+        "process.cpu.time", "Tiempo de CPU usado por el proceso", "s");
+    cpuTime->AddCallback(observeCpuTime, nullptr);
+
+    auto serviceUp = meter->CreateInt64ObservableGauge(
+        "tecflix.service.up", "Vale 1 mientras el servicio está activo", "");
+    serviceUp->AddCallback(observeServiceUp, nullptr);
+
+    observables_ = {memory, cpuTime, serviceUp};
 }

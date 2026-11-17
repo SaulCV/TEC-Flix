@@ -68,3 +68,16 @@ Estas clases no se renombran ni se eliminan al cambiar el diseño; los estilos u
 | Selector de ordenamiento | sort-select |
 | Paginación | pagination |
 
+## Métricas del dashboard
+Los servicios envían trazas y métricas por OTLP al OpenTelemetry Collector, que reparte:
+trazas → Aspire (localhost:18888) y métricas → Prometheus (localhost:9090) → Grafana (localhost:3000).
+
+| Área | Métrica | Tipo | Origen |
+|---|---|---|---|
+| Recursos | process.memory.usage (bytes) | Gauge | Servicios C++ |
+| Recursos | process.cpu.time (segundos) | Counter | Servicios C++ |
+| Latencia | http.server.request.duration (segundos), por método, ruta y código | Histogram | Middleware Crow |
+| Errores | Peticiones con código >= 400 y >= 500 (derivado de la métrica de latencia) | — | Middleware Crow |
+| Salud | tecflix.service.up (1 = activo) | Gauge | Servicios C++ |
+
+Los nombres siguen las convenciones semánticas de OpenTelemetry.
