@@ -43,3 +43,21 @@ jobs:
 
       - name: Build
         run: npm run build
+
+    validate-observability:
+     name: Validar configuracion de observabilidad
+     runs-on: ubuntu-latest
+     steps:
+      - uses: actions/checkout@v4
+
+      - name: Validar docker-compose
+        run: docker compose -f observability/docker-compose.yml config --quiet
+
+      - name: Validar dashboard de Grafana
+        run: python3 -m json.tool observability/grafana/dashboards/tecflix.json > /dev/null
+
+      - name: Validar configuracion de Prometheus
+        run: docker run --rm -v "$PWD/observability:/cfg" --entrypoint promtool prom/prometheus:latest check config /cfg/prometheus.yml
+
+      - name: Validar configuracion del colector
+        run: docker run --rm -v "$PWD/observability:/cfg" otel/opentelemetry-collector-contrib:latest validate --config=/cfg/otel-collector.yaml

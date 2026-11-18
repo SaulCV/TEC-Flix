@@ -157,3 +157,6 @@ cpp/build/
 # Configuración de editores
 .idea/
 .vscode/
+
+# Datos generados al ejecutar las APIs
+usuarios.bin

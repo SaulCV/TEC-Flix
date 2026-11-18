@@ -5,6 +5,9 @@
 #include <mongocxx/instance.hpp>
 #include <mongocxx/pool.hpp>
 #include <mongocxx/uri.hpp>
+#include "telemetry.h"
+
+Telemetry telemetry("metadata-api");
 
 int main() {
     mongocxx::instance mongoInstance{};
@@ -16,7 +19,8 @@ int main() {
     MetadataService service(repository);
     MetadataController controller(service);
 
-    crow::App<crow::CORSHandler> app;
+    MetadataApp app;
+    app.get_middleware<HttpMetricsMiddleware>().init(telemetry.getMeter());
     auto& cors = app.get_middleware<crow::CORSHandler>();
     cors.global()
         .origin("*")
