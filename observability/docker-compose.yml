@@ -47,6 +47,15 @@ services:
     depends_on:
       - prometheus
 
+  mongodb:
+    image: mongo:7
+    container_name: tecflix-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+      
 volumes:
   prometheus-data:
   grafana-data:
+  mongo-data:

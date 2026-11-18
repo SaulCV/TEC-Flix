@@ -19,7 +19,11 @@
 #include "opentelemetry/sdk/trace/batch_span_processor_options.h"
 #include "opentelemetry/sdk/trace/tracer_provider_factory.h"
 #include "opentelemetry/trace/provider.h"
-
+#include "opentelemetry/sdk/metrics/aggregation/aggregation_config.h"
+#include "opentelemetry/sdk/metrics/instruments.h"
+#include "opentelemetry/sdk/metrics/view/instrument_selector_factory.h"
+#include "opentelemetry/sdk/metrics/view/meter_selector_factory.h"
+#include "opentelemetry/sdk/metrics/view/view_factory.h"
 #include "process_stats.h"
 
 namespace otlp = opentelemetry::exporter::otlp;
@@ -34,6 +38,10 @@ namespace {
 constexpr std::chrono::milliseconds kMetricExportInterval{5000};
 constexpr std::chrono::milliseconds kMetricExportTimeout{2000};
 constexpr int64_t kServiceUp = 1;
+// Rangos (en ms) del histograma de latencia HTTP: finos para peticiones rápidas
+// y amplios para detectar peticiones muy lentas.
+const std::vector<double> kLatencyBucketsMs = {
+    0.25, 0.5, 1, 2.5, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000};
 
 // Entrega un valor al resultado de una métrica asíncrona, según su tipo (entero o decimal).
 template <typename T>
@@ -80,6 +88,17 @@ Telemetry::Telemetry(const std::string& serviceName) : serviceName_(serviceName)
 
     meterProvider_ = metrics_sdk::MeterProviderFactory::Create(metrics_sdk::ViewRegistryFactory::Create(), resource);
     meterProvider_->AddMetricReader(std::move(reader));
+
+    // La métrica de latencia HTTP usa rangos personalizados (ver kLatencyBucketsMs)
+    auto latencyConfig = std::make_shared<metrics_sdk::HistogramAggregationConfig>();
+    latencyConfig->boundaries_ = kLatencyBucketsMs;
+    meterProvider_->AddView(
+        metrics_sdk::InstrumentSelectorFactory::Create(
+            metrics_sdk::InstrumentType::kHistogram, "http.server.request.duration", "ms"),
+        metrics_sdk::MeterSelectorFactory::Create(serviceName_, "", ""),
+        metrics_sdk::ViewFactory::Create(
+            "http.server.request.duration", "Duración de las peticiones HTTP atendidas",
+            metrics_sdk::AggregationType::kHistogram, latencyConfig));
 
     std::shared_ptr<metrics_api::MeterProvider> apiMeterProvider = meterProvider_;
     metrics_api::Provider::SetMeterProvider(apiMeterProvider);
