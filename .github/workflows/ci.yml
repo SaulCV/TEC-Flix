@@ -39,15 +39,15 @@ jobs:
           node-version: 24
 
       - name: Instalar dependencias
-        run: npm install
+        run: npm ci
 
       - name: Build
         run: npm run build
 
-    validate-observability:
-     name: Validar configuracion de observabilidad
-     runs-on: ubuntu-latest
-     steps:
+  validate-observability:
+    name: Validar configuracion de observabilidad
+    runs-on: ubuntu-latest
+    steps:
       - uses: actions/checkout@v4
 
       - name: Validar docker-compose
@@ -61,6 +61,7 @@ jobs:
 
       - name: Validar configuracion del colector
         run: docker run --rm -v "$PWD/observability:/cfg" otel/opentelemetry-collector-contrib:latest validate --config=/cfg/otel-collector.yaml
+
   e2e:
     name: Pruebas E2E (Playwright)
     runs-on: ubuntu-latest
