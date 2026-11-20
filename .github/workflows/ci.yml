@@ -11,10 +11,10 @@ jobs:
     name: Compilar servicios C++
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Cache de librerias vcpkg
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.cache/vcpkg/archives
           key: vcpkg-${{ runner.os }}-${{ hashFiles('cpp/vcpkg.json') }}
@@ -32,9 +32,9 @@ jobs:
       run:
         working-directory: node/web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
 
@@ -48,7 +48,7 @@ jobs:
      name: Validar configuracion de observabilidad
      runs-on: ubuntu-latest
      steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Validar docker-compose
         run: docker compose -f observability/docker-compose.yml config --quiet
@@ -65,9 +65,9 @@ jobs:
     name: Pruebas E2E (Playwright)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
 
@@ -89,7 +89,7 @@ jobs:
 
       - name: Guardar reporte de Playwright
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: reporte-playwright
           path: tests/e2e/playwright-report/
