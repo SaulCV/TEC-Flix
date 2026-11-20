@@ -63,35 +63,35 @@ jobs:
         run: docker run --rm -v "$PWD/observability:/cfg" otel/opentelemetry-collector-contrib:latest validate --config=/cfg/otel-collector.yaml
 
   e2e:
-      name: Pruebas E2E (Playwright)
-      runs-on: ubuntu-latest
-      steps:
-        - uses: actions/checkout@v6
-  
-        - uses: actions/setup-node@v6
-          with:
-            node-version: 24
-  
-        - name: Instalar dependencias de la web
-          working-directory: node/web
-          run: npm ci
-  
-        - name: Instalar dependencias de las pruebas
-          working-directory: tests/e2e
-          run: npm ci
-  
-        - name: Instalar navegadores de Playwright
-          working-directory: tests/e2e
-          run: npx playwright install --with-deps chromium firefox
-  
-        - name: Ejecutar pruebas E2E
-          working-directory: tests/e2e
-          run: npx playwright test
-  
-        - name: Guardar reporte de Playwright
-          if: ${{ !cancelled() }}
-          uses: actions/upload-artifact@v7
-          with:
-            name: reporte-playwright
-            path: tests/e2e/playwright-report/
-            retention-days: 14
+    name: Pruebas E2E (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Instalar dependencias de la web
+        working-directory: node/web
+        run: npm ci
+
+      - name: Instalar dependencias de las pruebas
+        working-directory: tests/e2e
+        run: npm ci
+
+      - name: Instalar navegadores de Playwright
+        working-directory: tests/e2e
+        run: npx playwright install --with-deps chromium firefox
+
+      - name: Ejecutar pruebas E2E
+        working-directory: tests/e2e
+        run: npx playwright test
+
+      - name: Guardar reporte de Playwright
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: reporte-playwright
+          path: tests/e2e/playwright-report/
+          retention-days: 14
