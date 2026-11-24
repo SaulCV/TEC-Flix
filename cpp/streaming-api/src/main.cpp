@@ -9,6 +9,14 @@
 
 #include <opentelemetry/metrics/sync_instruments.h>
 
+/**
+ * @brief Configura y ejecuta el servidor HTTP de streaming-api.
+ *
+ * Construye las dependencias compartidas del servicio, conecta a
+ * UploadService el contador de compensaciones no confirmadas y registra la ruta
+ * con middleware de métricas.
+ * @return 0 cuando el servidor termina normalmente.
+ */
 int main() {
     const tecflix::streaming::UploadConfig config =
         tecflix::streaming::UploadConfig::fromEnvironment();

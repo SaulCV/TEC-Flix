@@ -10,12 +10,11 @@ namespace tecflix::streaming {
 /**
  * @brief Configuración operativa del endpoint de carga de video (DIPT-24).
  *
- * Todos los valores se leen de variables de entorno con valores por defecto
- * documentados en la Sección 5 de la especificación DIPT-24; una variable
- * ausente, vacía o con un valor inválido (no numérico, fuera de rango o no
- * positivo) se sustituye por su valor por defecto en lugar de abortar el
- * arranque. No existen credenciales ni valores incrustados: toda la
- * configuración llega por entorno o por parámetros.
+ * Los valores se leen de variables de entorno con los valores por defecto de
+ * la Sección 5 de DIPT-24. Las variables numéricas ausentes, vacías o inválidas
+ * (no numéricas, fuera de rango o no positivas) conservan el valor por defecto;
+ * la ruta de almacenamiento y la URL base se aceptan como texto. No existen
+ * credenciales ni valores incrustados.
  *
  * Variables soportadas:
  * - STREAMING_PORT (por defecto 18082): puerto del servidor Crow.
@@ -54,23 +53,33 @@ public:
      */
     static UploadConfig withDefaults();
 
-    /// Puerto TCP del servidor Crow.
+    /** @brief Puerto TCP del servidor Crow.
+     * @return Puerto configurado.
+     */
     [[nodiscard]] std::uint16_t port() const noexcept { return m_port; }
 
-    /// Raíz del almacenamiento de videos.
+    /** @brief Raíz del almacenamiento de videos.
+     * @return Ruta raíz configurada.
+     */
     [[nodiscard]] const std::filesystem::path& storageRoot() const noexcept {
         return m_storageRoot;
     }
 
-    /// Base de users-api (solo se soporta esquema http://).
+    /** @brief Base de users-api (solo se soporta esquema http://).
+     * @return URL base configurada.
+     */
     [[nodiscard]] const std::string& usersApiBaseUrl() const noexcept {
         return m_usersApiBaseUrl;
     }
 
-    /// Límite máximo de bytes del archivo aceptado (reglas 2 y 6 de §6).
+    /** @brief Límite máximo de bytes del archivo aceptado (reglas 2 y 6 de §6).
+     * @return Límite configurado en bytes.
+     */
     [[nodiscard]] std::uint64_t maxVideoBytes() const noexcept { return m_maxVideoBytes; }
 
-    /// Deadline del cliente de cuota contra users-api.
+    /** @brief Deadline del cliente de cuota contra users-api.
+     * @return Tiempo máximo configurado para una solicitud.
+     */
     [[nodiscard]] std::chrono::milliseconds quotaTimeout() const noexcept {
         return m_quotaTimeout;
     }

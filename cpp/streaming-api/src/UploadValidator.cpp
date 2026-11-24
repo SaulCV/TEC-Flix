@@ -70,36 +70,90 @@ std::string_view mediaTypeOf(std::string_view contentType) noexcept {
 /**
  * @brief Extrae un parámetro (boundary, name, filename...) de un header.
  *
- * Los valores pueden venir entre comillas dobles, que se eliminan. Los
- * parámetros se separan por ';' y la clave se compara sin distinguir
- * mayúsculas. Un valor ausente produce la cadena vacía.
+ * El separador solo se reconoce fuera de comillas; los escapes quoted-pair se
+ * decodifican y las comillas o escapes incompletos invalidan el header.
  *
  * @param header Valor completo del header (p. ej. Content-Disposition).
  * @param key Clave del parámetro a buscar.
- * @return Valor del parámetro sin comillas, o la cadena vacía.
+ * @return Valor decodificado o std::nullopt si falta o el header es inválido.
  */
-std::string extractParameter(std::string_view header, std::string_view key) {
-    std::string_view remaining = header;
-    while (!remaining.empty()) {
-        const std::size_t semicolon = remaining.find(';');
-        std::string_view segment = remaining.substr(0, semicolon);
-        remaining = (semicolon == std::string_view::npos)
-                        ? std::string_view{}
-                        : remaining.substr(semicolon + 1);
-        segment = trimSpaces(segment);
-        const std::size_t equals = segment.find('=');
-        if (equals == std::string_view::npos) {
+std::optional<std::string> extractParameter(std::string_view header,
+                                            std::string_view key) {
+    std::optional<std::string> requestedValue;
+    std::size_t position = 0;
+
+    while (position < header.size()) {
+        while (position < header.size() &&
+               (header[position] == ';' || header[position] == ' ' ||
+                header[position] == '\t')) {
+            ++position;
+        }
+        if (position == header.size()) {
+            break;
+        }
+
+        const std::size_t keyStart = position;
+        while (position < header.size() && header[position] != '=' &&
+               header[position] != ';') {
+            ++position;
+        }
+        const std::string_view parameterKey =
+            trimSpaces(header.substr(keyStart, position - keyStart));
+        if (position == header.size() || header[position] == ';') {
+            // El primer elemento (p. ej. "form-data") no lleva '='.
             continue;
         }
-        if (equalsIgnoreCase(trimSpaces(segment.substr(0, equals)), key)) {
-            std::string value(trimSpaces(segment.substr(equals + 1)));
-            if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
-                value = value.substr(1, value.size() - 2);
+        ++position;
+        while (position < header.size() &&
+               (header[position] == ' ' || header[position] == '\t')) {
+            ++position;
+        }
+
+        std::string value;
+        if (position < header.size() && header[position] == '"') {
+            ++position;
+            bool closed = false;
+            while (position < header.size()) {
+                const char character = header[position++];
+                if (character == '\\') {
+                    if (position == header.size()) {
+                        return std::nullopt;
+                    }
+                    value.push_back(header[position++]);
+                } else if (character == '"') {
+                    closed = true;
+                    break;
+                } else {
+                    value.push_back(character);
+                }
             }
-            return value;
+            if (!closed) {
+                return std::nullopt;
+            }
+            while (position < header.size() &&
+                   (header[position] == ' ' || header[position] == '\t')) {
+                ++position;
+            }
+            if (position < header.size() && header[position] != ';') {
+                return std::nullopt;
+            }
+        } else {
+            const std::size_t valueStart = position;
+            while (position < header.size() && header[position] != ';') {
+                ++position;
+            }
+            value = std::string(trimSpaces(header.substr(valueStart,
+                                                         position - valueStart)));
+        }
+
+        if (equalsIgnoreCase(parameterKey, key) && !requestedValue.has_value()) {
+            requestedValue = std::move(value);
+        }
+        if (position < header.size() && header[position] == ';') {
+            ++position;
         }
     }
-    return {};
+    return requestedValue;
 }
 
 /**
@@ -112,8 +166,9 @@ std::optional<std::string> extractBoundary(std::string_view contentType) {
     if (!equalsIgnoreCase(mediaTypeOf(contentType), "multipart/form-data")) {
         return std::nullopt;
     }
-    std::string boundary = extractParameter(contentType, "boundary");
-    if (boundary.empty()) {
+    const std::optional<std::string> boundary =
+        extractParameter(contentType, "boundary");
+    if (!boundary.has_value() || boundary->empty()) {
         return std::nullopt;
     }
     return boundary;
@@ -250,13 +305,16 @@ FilePartParse UploadValidator::parseFilePart(std::string_view contentType,
         if (disposition.empty()) {
             continue;
         }
-        if (extractParameter(disposition, "name") != "file") {
+        const std::optional<std::string> name =
+            extractParameter(disposition, "name");
+        if (!name.has_value() || *name != "file") {
             continue;
         }
 
         ++result.filePartCount;
         if (result.filePartCount == 1) {
-            result.filename = extractParameter(disposition, "filename");
+            result.filename =
+                extractParameter(disposition, "filename").value_or("");
             result.content.assign(content);
         }
     }

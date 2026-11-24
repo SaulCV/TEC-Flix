@@ -65,6 +65,54 @@ TEST(UploadValidatorTest, ParsesExactlyOneNamedFilePartAndIgnoresOtherFields) {
     EXPECT_EQ(parsed.content, "video-bytes");
 }
 
+TEST(UploadValidatorTest, ParsesSemicolonsInsideQuotedMultipartParameters) {
+    const std::string contentType = "multipart/form-data; boundary=unit-boundary";
+    const std::string body =
+        "--unit-boundary\r\n"
+        "Content-Disposition: form-data; name=\"file\"; "
+        "filename=\"trip; coast.MP4\"\r\n\r\n"
+        "video-bytes\r\n"
+        "--unit-boundary--\r\n";
+
+    const FilePartParse parsed = UploadValidator::parseFilePart(contentType, body);
+
+    ASSERT_FALSE(parsed.malformed);
+    ASSERT_EQ(parsed.filePartCount, 1);
+    EXPECT_EQ(parsed.filename, "trip; coast.MP4");
+    EXPECT_EQ(UploadValidator(100).checkExtension(parsed.filename), UploadError::None);
+    EXPECT_EQ(parsed.content, "video-bytes");
+}
+
+TEST(UploadValidatorTest, DecodesEscapedQuotesAndBackslashesInQuotedParameters) {
+    const std::string filename = "trip; coast\"final\\cut.MP4";
+    const std::string disposition =
+        "Content-Disposition: form-data; name=\"file\"; filename=\"trip\\; "
+        "coast\\\"final\\\\cut.MP4\"";
+    const std::string body =
+        "--b\r\n" + disposition + "\r\n\r\n" + std::string("\0\x01\xff", 3) +
+        "\r\n--b--\r\n";
+
+    const FilePartParse parsed = UploadValidator::parseFilePart(
+        "multipart/form-data; boundary=b", body);
+
+    ASSERT_FALSE(parsed.malformed);
+    ASSERT_EQ(parsed.filePartCount, 1);
+    EXPECT_EQ(parsed.filename, filename);
+    EXPECT_EQ(parsed.content, std::string("\0\x01\xff", 3));
+}
+
+TEST(UploadValidatorTest, RejectsUnterminatedQuotedMultipartParameter) {
+    const std::string body =
+        "--b\r\nContent-Disposition: form-data; name=\"file\"; "
+        "filename=\"clip.mp4\r\n\r\nx\r\n--b--\r\n";
+
+    const FilePartParse parsed = UploadValidator::parseFilePart(
+        "multipart/form-data; boundary=b", body);
+
+    EXPECT_EQ(UploadValidator(100).checkFilePart(parsed),
+              UploadError::InvalidMultipart);
+}
+
 TEST(UploadValidatorTest, PreservesBinaryBytesThatContainBoundaryPrefixes) {
     const UploadValidator validator(100);
     std::string content = "before\r\n--bXinside";

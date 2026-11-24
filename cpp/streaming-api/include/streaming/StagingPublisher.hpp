@@ -26,11 +26,10 @@ enum class ExclusiveMoveStatus {
 /**
  * @brief Guardián RAII que elimina un directorio staging al salir del ámbito.
  *
- * Solo se le confían directorios creados por la operación actual (staging de la
- * transcodificación de DIPT-19 o de la carga de DIPT-24), lo que garantiza que
- * jamás se elimine una ruta preexistente ajena (reglas 6.7 y 5.4). Todas las
- * eliminaciones usan sobrecargas con std::error_code para no lanzar excepciones
- * desde el destructor.
+ * El llamador debe entregarle únicamente directorios staging creados por la
+ * operación actual. Al salir del ámbito, intenta borrar esa ruta con
+ * std::error_code para no lanzar desde el destructor; los errores de limpieza
+ * se ignoran. Una caída abrupta del proceso no ejecuta esta limpieza.
  */
 class StagingDirectoryGuard {
 public:
@@ -42,6 +41,12 @@ public:
         : m_directory(std::move(directory)) {
     }
 
+    /**
+     * @brief Retira el staging propio si aún pertenece a esta operación.
+     *
+     * Ignora errores de limpieza para no lanzar desde el destructor. Una caída
+     * abrupta del proceso queda fuera de la garantía RAII.
+     */
     ~StagingDirectoryGuard() {
         if (!m_directory.empty()) {
             std::error_code ignored;
@@ -62,6 +67,7 @@ public:
         m_directory.clear();
     }
 
+    /// Mantiene la propiedad exclusiva: el guardián no se copia ni se mueve.
     StagingDirectoryGuard(const StagingDirectoryGuard&) = delete;
     StagingDirectoryGuard& operator=(const StagingDirectoryGuard&) = delete;
     StagingDirectoryGuard(StagingDirectoryGuard&&) = delete;
@@ -81,9 +87,10 @@ private:
  * idéntico: las pruebas de DIPT-19 deben seguir verdes y el contrato público de
  * FFmpegTranscoder no cambia (Sección 8.2 de DIPT-24).
  *
- * Todas las operaciones son puramente locales al sistema de archivos: no usan
- * red, no lanzan excepciones en el destructor del guardián y jamás sobrescriben
- * ni eliminan rutas preexistentes ajenas a la operación.
+ * Las operaciones son locales al sistema de archivos. El movimiento exclusivo
+ * nunca reemplaza un destino existente. El guardián elimina la ruta que recibe,
+ * por lo que sus llamadores deben pasarle solo staging propio; su destructor
+ * ignora errores de limpieza y no se ejecuta si el proceso cae abruptamente.
  */
 class StagingPublisher {
 public:
@@ -96,8 +103,9 @@ public:
      * de intentos; la creación con std::filesystem::create_directory es
      * exclusiva en Windows (CreateDirectoryW con ERROR_ALREADY_EXISTS) y en
      * POSIX (mkdir con EEXIST), por lo que un nombre ocupado simplemente
-     * provoca otro intento. El directorio se sitúa junto al destino final para
-     * que la posterior publicación no atraviese sistemas de archivos distintos.
+     * provoca otro intento. Se hacen como máximo ocho intentos. El directorio
+     * se sitúa junto al destino final para que la publicación no atraviese
+     * sistemas de archivos distintos.
      *
      * @param parentDirectory Directorio que contendrá el temporal (padre del destino).
      * @param outputDirectory Directorio final de la operación (para derivar el nombre base).

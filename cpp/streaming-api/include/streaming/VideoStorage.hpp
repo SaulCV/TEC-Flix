@@ -25,7 +25,11 @@ enum class StorageStatus {
 };
 
 /**
- * @brief Resultado inmutable de una operación de almacenamiento.
+ * @brief Resultado de una operación de almacenamiento.
+ *
+ * Solo Stored significa que el directorio completo fue publicado. Los demás
+ * estados distinguen colisión, mecanismo exclusivo no disponible y otros
+ * fallos de E/S.
  */
 struct StoreResult {
     StorageStatus status{StorageStatus::Failure}; ///< Desenlace clasificado.
@@ -119,15 +123,17 @@ public:
      * Flujo (§7.1 pasos 3–5): crea el directorio de usuario bajo demanda,
      * crea un staging hermano con nombre único, escribe source<ext>, verifica
      * que el tamaño escrito coincide con el contenido y ejecuta un único
-     * movimiento exclusivo hacia <root>/<user>/<video_id>/. Ante cualquier
-     * fallo el guardián RAII retira únicamente el staging de esta operación y
-     * el destino preexistente queda intacto.
+     * movimiento exclusivo hacia <root>/<user>/<video_id>/. Ante fallos en una
+     * ruta normal, el guardián RAII retira únicamente el staging de esta
+     * operación y el destino preexistente queda intacto. No se garantiza la
+     * limpieza si el proceso termina abruptamente.
      *
      * @param userId Identificador del usuario (validado en la ruta HTTP).
      * @param videoId Identificador del video (aquí se inyecta en pruebas de colisión).
      * @param extension Extensión validada de la whitelist.
      * @param content Bytes exactos del archivo a almacenar.
-     * @return Resultado clasificado (Stored / DestinationExists / ExclusiveUnavailable / Failure).
+     * @return Resultado clasificado: Stored, DestinationExists,
+     *         ExclusiveUnavailable o Failure.
      */
     StoreResult store(std::string_view userId, std::string_view videoId,
                       std::string_view extension, std::string_view content) const;
@@ -142,7 +148,10 @@ public:
     StoreResult store(std::string_view userId, std::string_view extension,
                       std::string_view content) const;
 
-    /// Raíz del almacenamiento.
+    /**
+     * @brief Devuelve la raíz del almacenamiento.
+     * @return Referencia constante a la ruta configurada.
+     */
     [[nodiscard]] const std::filesystem::path& root() const noexcept {
         return m_storageRoot;
     }

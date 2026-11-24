@@ -29,7 +29,7 @@ enum class QuotaReservationStatus {
 };
 
 /**
- * @brief Resultado inmutable de una reserva (o compensación) de cuota.
+ * @brief Resultado de una reserva (o compensación) de cuota.
  *
  * Un delta positivo reserva espacio (paso 2 del flujo de §7.1); un delta
  * negativo compensa (§7.5). El campo availableBytes solo se llena si la
@@ -40,20 +40,28 @@ struct QuotaReservation {
     std::string message; ///< Detalle diagnóstico (no se promete reversión).
     std::optional<std::uint64_t> availableBytes; ///< Bytes disponibles si la respuesta los incluyó.
 
-    /// true solo cuando users-api confirmó que aplicó el delta (200).
+    /**
+     * @brief Indica si users-api confirmó que aplicó el delta.
+     * @return true únicamente para una respuesta completa HTTP 200.
+     */
     [[nodiscard]] bool reservationApplied() const noexcept {
         return status == QuotaReservationStatus::Applied;
     }
 
-    /// true cuando la ausencia de reserva está confirmada (403, 404 o clase A).
+    /**
+     * @brief Indica si está confirmada la ausencia de reserva.
+     * @return true para 403, 404 o fallo confirmado antes de enviar la solicitud.
+     */
     [[nodiscard]] bool reservationConfirmedAbsent() const noexcept {
         return status == QuotaReservationStatus::InsufficientQuota ||
                status == QuotaReservationStatus::UserNotFound ||
                status == QuotaReservationStatus::ConnectionFailed;
     }
 
-    /// true cuando el estado de la cuota es incierto (clase B): no se afirma
-    /// ni reserva aplicada ni reserva ausente (§7.2).
+    /**
+     * @brief Indica si el resultado de la operación quedó incierto (clase B).
+     * @return true cuando no puede confirmarse si users-api aplicó el delta.
+     */
     [[nodiscard]] bool reservationUncertain() const noexcept {
         return status == QuotaReservationStatus::Uncertain;
     }

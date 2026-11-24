@@ -12,6 +12,13 @@ namespace tecflix::streaming {
 
 namespace {
 
+/**
+ * @brief Retira un directorio de usuario solo si esta llamada lo creó.
+ *
+ * remove() elimina únicamente directorios vacíos, así que contenido ajeno o
+ * publicado impide borrarlo. release() transfiere la conservación al resultado
+ * exitoso de la publicación.
+ */
 class EmptyDirectoryGuard final {
 public:
     EmptyDirectoryGuard(std::filesystem::path directory, bool ownsDirectory)
@@ -167,7 +174,6 @@ StoreResult VideoStorage::store(std::string_view userId, std::string_view videoI
     // Cualquier salida posterior retira únicamente el staging de esta operación.
     StagingDirectoryGuard stagingGuard(*stagingDirectory);
 
-    // Escritura del archivo source<ext> dentro del staging exclusivo.
     const std::filesystem::path sourceFile =
         *stagingDirectory / sourceFileName(extension);
     {

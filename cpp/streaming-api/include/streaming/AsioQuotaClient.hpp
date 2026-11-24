@@ -53,10 +53,16 @@ public:
     QuotaReservation reserve(const std::string& userId,
                              std::int64_t deltaBytes) override;
 
-    /// Base de users-api configurada.
+    /**
+     * @brief Devuelve la URL base configurada para users-api.
+     * @return Referencia a la URL conservada por el cliente.
+     */
     [[nodiscard]] const std::string& baseUrl() const noexcept { return m_baseUrl; }
 
-    /// Deadline de cada operación.
+    /**
+     * @brief Devuelve el deadline total de una solicitud de cuota.
+     * @return Tiempo máximo configurado para la operación de red completa.
+     */
     [[nodiscard]] std::chrono::milliseconds timeout() const noexcept {
         return m_timeout;
     }

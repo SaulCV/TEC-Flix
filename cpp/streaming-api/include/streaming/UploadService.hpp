@@ -12,7 +12,10 @@
 namespace tecflix::streaming {
 
 /**
- * @brief Datos necesarios para procesar una solicitud multipart de carga.
+ * @brief Datos de entrada que el controlador entrega al servicio de carga.
+ *
+ * Crow entrega el cuerpo ya acumulado completo. Por ello, la comprobación de
+ * Content-Length no limita el buffering previo al handler; véase el README.
  */
 struct UploadRequest {
     std::string userId;          ///< Identificador recibido en la ruta.
@@ -22,7 +25,7 @@ struct UploadRequest {
 };
 
 /**
- * @brief Resultado de la orquestación de carga DIPT-24.
+ * @brief Resultado de negocio que el controlador convierte a HTTP y JSON.
  *
  * Los campos de éxito solo se completan después de confirmar la reserva y
  * publicar el archivo íntegro. Los fallos de almacenamiento conservan su
@@ -31,10 +34,10 @@ struct UploadRequest {
  * restaurada.
  */
 struct UploadResult {
-    int httpStatus{500};           ///< Código HTTP definido por la especificación.
-    std::string error;             ///< Nombre JSON del error, vacío en éxito.
-    std::uint64_t maxBytes{0};     ///< Límite configurado, relevante para 413.
-    std::uint64_t requiredBytes{0};///< Tamaño del archivo que no cupo en la cuota.
+    int httpStatus{500};            ///< Código HTTP final (201 en éxito).
+    std::string error;              ///< Nombre JSON del error; vacío en éxito.
+    std::uint64_t maxBytes{0};      ///< Límite configurado, incluido en el 413.
+    std::uint64_t requiredBytes{0}; ///< Tamaño del archivo rechazado por cuota (403).
     std::uint64_t availableBytes{0};///< Cuota disponible, si users-api la informó.
     bool hasAvailableBytes{false}; ///< Distingue un cero informado de un valor desconocido.
     bool rollbackConfirmed{false}; ///< true solo si users-api confirmó el delta negativo.
@@ -75,14 +78,30 @@ public:
                   RollbackFailureCallback rollbackFailureCallback = {});
 
     /**
-     * @brief Ejecuta el flujo completo de una carga multipart.
-     * @param request Cabeceras y cuerpo recibidos por el controlador HTTP.
-     * @return Resultado de negocio listo para mapear a HTTP/JSON.
+     * @brief Valida, reserva la cuota y publica el archivo recibido.
+     *
+     * Las validaciones preceden la llamada a users-api. Una reserva incierta
+     * termina sin escribir; solo una reserva confirmada puede avanzar al
+     * almacenamiento. Si este falla, se intenta compensar y el resultado
+     * conserva el error original aunque la compensación no se confirme.
+     *
+     * @param request Ruta, cabeceras y cuerpo multipart recibidos por Crow.
+     * @return Estado HTTP, datos de éxito o error y confirmación de rollback.
      */
     [[nodiscard]] UploadResult upload(const UploadRequest& request) const;
 
 private:
+    /**
+     * @brief Traduce un error de validación al resultado HTTP definido.
+     * @param error Categoría de validación que se produjo.
+     * @return Resultado con estado HTTP y nombre JSON del error.
+     */
     [[nodiscard]] UploadResult validationFailure(UploadError error) const;
+
+    /**
+     * @brief Registra y contabiliza una compensación que no se confirmó.
+     * No permite concluir si la cuota sigue reservada o fue liberada.
+     */
     void reportRollbackFailure() const;
 
     IQuotaClient& m_quotaClient;

@@ -12,10 +12,14 @@ namespace tecflix::streaming {
  * La definición en el encabezado permite registrar el mismo controlador en
  * aplicaciones Crow con y sin middleware, incluyendo los servidores HTTP de
  * integración. La validación y orquestación permanecen en UploadService.
+ * Crow ya acumuló req.body antes de invocar el handler; comprobar su
+ * Content-Length aquí no limita el buffering. En despliegue se requiere un
+ * proxy que limite el cuerpo antes de reenviarlo (DIPT-24, §§6 y 11).
  *
  * @tparam Middlewares Middlewares configurados en la aplicación Crow.
  * @param app Aplicación Crow que recibirá la ruta.
  * @param service Servicio de carga compartido por el handler.
+ * @return void. Registra POST /users/<user_id>/videos.
  */
 template <typename... Middlewares>
 void registerUploadRoute(crow::Crow<Middlewares...>& app, UploadService& service) {

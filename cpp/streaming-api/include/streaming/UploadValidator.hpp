@@ -29,9 +29,10 @@ enum class UploadError {
  *
  * El parseo es propio y defensivo: crow::multipart::message desreferencia sin
  * comprobar el parámetro `name` de Content-Disposition (ubiq. `params.find("name")->second`),
- * por lo que un cuerpo hostil con partes sin nombre provocaría comportamiento
- * indefinido. Este parser tolera cualquier estructura: lo ilegible se marca
- * como malformed y la ruta lo convierte en 400 invalid_multipart sin abortar.
+ * por lo que un cuerpo hostil con partes sin nombre podría provocar
+ * comportamiento indefinido. Este parser marca como malformed las estructuras
+ * ilegibles y la ruta las convierte en 400 invalid_multipart. Los bytes del
+ * archivo se conservan sin conversión de texto.
  */
 struct FilePartParse {
     bool malformed{false};        ///< Estructura ilegible → invalid_multipart.
@@ -96,8 +97,10 @@ public:
      * Reglas: se requiere Content-Type multipart/form-data con boundary; las
      * partes se delimitan por "--boundary" con terminador final "--boundary--".
      * Solo se cuenta la parte cuyo parámetro name es exactamente "file"; los
-     * demás campos de formulario se ignoran. Una estructura ilegible marca
-     * malformed (→ 400) sin lanzar excepciones.
+     * demás campos de formulario se ignoran. Los valores entrecomillados
+     * respetan puntos y coma y escapes quoted-pair. Una estructura ilegible
+     * marca malformed (→ 400) sin lanzar excepciones; los bytes no se tratan
+     * como texto.
      *
      * @param contentType Valor de la cabecera Content-Type de la petición.
      * @param body Cuerpo completo de la petición (req.body de Crow).

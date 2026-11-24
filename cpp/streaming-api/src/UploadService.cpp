@@ -25,6 +25,11 @@ UploadService::UploadService(IQuotaClient& quotaClient, VideoStorage& storage,
       m_rollbackFailureCallback(std::move(rollbackFailureCallback)) {
 }
 
+/**
+ * @brief Traduce un error de validación al resultado HTTP definido por DIPT-24.
+ * @param error Categoría de validación que se produjo.
+ * @return Resultado con estado HTTP y nombre JSON del error.
+ */
 UploadResult UploadService::validationFailure(UploadError error) const {
     UploadResult result = makeFailure(UploadValidator::httpStatusFor(error),
                                       UploadValidator::errorNameFor(error),
@@ -32,6 +37,12 @@ UploadResult UploadService::validationFailure(UploadError error) const {
     return result;
 }
 
+/**
+ * @brief Informa que no se pudo confirmar la compensación de cuota.
+ *
+ * La métrica registra la falta de confirmación; no determina si users-api
+ * aplicó el delta negativo.
+ */
 void UploadService::reportRollbackFailure() const {
     std::cerr << "ERROR: streaming quota rollback was not confirmed; "
                  "the quota may remain reserved.\n";

@@ -22,7 +22,7 @@
 // RENAME_NOREPLACE vive en <linux/fs.h> (no incluido por portabilidad) y AT_FDCWD
 // puede quedar tras niveles de feature macros; se definen los valores oficiales de
 // Linux cuando el entorno no los expone. Ambos se usan para el movimiento exclusivo
-// del directorio completo en la rama POSIX.
+// del directorio completo en la rama Linux.
 #ifndef RENAME_NOREPLACE
 #define RENAME_NOREPLACE (1 << 0)
 #endif
