@@ -4,24 +4,57 @@
 add_library(streaming-core STATIC
     src/SystemProcessRunner.cpp
     src/FFmpegTranscoder.cpp
+    src/AsioQuotaClient.cpp
+    src/UploadConfig.cpp
+    src/UploadValidator.cpp
+    src/StagingPublisher.cpp
+    src/VideoStorage.cpp
 )
 
 # C++20 en el objetivo de biblioteca (PUBLIC para propagarlo a quien lo enlace).
 target_compile_features(streaming-core PUBLIC cxx_std_20)
 
+# Crow y Asio ya son dependencias de users-api; reutiliza las descargas del árbol
+# principal y permite configurar este módulo sin depender del orden de subdirectorios.
+include(FetchContent)
+if(NOT DEFINED asio_SOURCE_DIR)
+    FetchContent_Declare(
+        asio
+        GIT_REPOSITORY https://github.com/chriskohlhoff/asio.git
+        GIT_TAG asio-1-30-2
+    )
+    FetchContent_MakeAvailable(asio)
+endif()
+set(ASIO_INCLUDE_DIR "${asio_SOURCE_DIR}/asio/include" CACHE PATH "Ruta de Asio")
+if(NOT DEFINED crow_SOURCE_DIR)
+    set(CROW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(CROW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+        crow
+        GIT_REPOSITORY https://github.com/CrowCpp/Crow.git
+        GIT_TAG v1.2.0
+    )
+    FetchContent_MakeAvailable(crow)
+endif()
+
 # Los encabezados del módulo se exponen como directorio público de inclusión.
 target_include_directories(streaming-core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${asio_SOURCE_DIR}/asio/include
+    ${crow_SOURCE_DIR}/include
 )
 
 # std::thread requiere enlazar los threads del sistema (p. ej. -pthread en Linux).
 find_package(Threads REQUIRED)
-target_link_libraries(streaming-core PUBLIC Threads::Threads)
+target_link_libraries(streaming-core PUBLIC Threads::Threads Crow::Crow)
+if(WIN32)
+    target_link_libraries(streaming-core PUBLIC ws2_32 wsock32 mswsock)
+endif()
 
 add_executable(streaming-api
     src/main.cpp
 )
-target_link_libraries(streaming-api PRIVATE common)
+target_link_libraries(streaming-api PRIVATE common Crow::Crow)
 
 # El ejecutable usa la biblioteca del módulo (y hereda su estándar e includes).
 target_link_libraries(streaming-api PRIVATE streaming-core)
@@ -69,6 +102,10 @@ if(TECFLIX_BUILD_TESTS)
         tests/SystemProcessRunnerTest.cpp
         tests/TestChildMain.cpp
         tests/FFmpegTranscoderTest.cpp
+        tests/UploadConfigTest.cpp
+        tests/UploadValidatorTest.cpp
+        tests/VideoStorageTest.cpp
+        tests/AsioQuotaClientTest.cpp
     )
 
     # Hereda C++20 y los encabezados de streaming-core; se enlaza con GTest::gtest
