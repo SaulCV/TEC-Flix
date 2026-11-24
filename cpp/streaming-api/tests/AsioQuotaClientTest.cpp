@@ -156,6 +156,7 @@ TEST(AsioQuotaClientTest, ParsesQuotaAndMissingUserStatusesWithoutJsonBodies) {
         const QuotaReservation result = client.reserve("alice", 128);
         EXPECT_EQ(result.status, QuotaReservationStatus::InsufficientQuota)
             << result.message;
+        EXPECT_FALSE(result.availableBytes.has_value());
     }
     {
         CrowQuotaServer server(404, "User not found");
@@ -163,6 +164,17 @@ TEST(AsioQuotaClientTest, ParsesQuotaAndMissingUserStatusesWithoutJsonBodies) {
         const QuotaReservation result = client.reserve("alice", 128);
         EXPECT_EQ(result.status, QuotaReservationStatus::UserNotFound) << result.message;
     }
+}
+
+TEST(AsioQuotaClientTest, PreservesAvailableBytesWhenQuotaRejectionIncludesIt) {
+    CrowQuotaServer server(403, R"({"available_bytes":17})");
+    AsioQuotaClient client(baseUrl(server.port()), std::chrono::milliseconds(1000));
+
+    const QuotaReservation result = client.reserve("alice", 128);
+
+    EXPECT_EQ(result.status, QuotaReservationStatus::InsufficientQuota);
+    ASSERT_TRUE(result.availableBytes.has_value());
+    EXPECT_EQ(*result.availableBytes, 17U);
 }
 
 TEST(AsioQuotaClientTest, UnreadableSuccessfulResponseBodyIsUncertain) {

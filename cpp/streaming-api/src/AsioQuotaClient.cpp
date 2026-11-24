@@ -467,6 +467,7 @@ QuotaReservation AsioQuotaClient::reserve(const std::string& userId,
         }
         if (response.status == 403) {
             result.status = QuotaReservationStatus::InsufficientQuota;
+            result.availableBytes = extractAvailableBytes(response.body);
             result.message =
                 "users-api confirmed that the quota reservation was NOT applied "
                 "(insufficient quota).";

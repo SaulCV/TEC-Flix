@@ -108,8 +108,8 @@ TEST(VideoStorageTest, UnavailableExclusiveMoveFailsAndCleansOnlyItsStaging) {
     const StoreResult result = storage.store("alice", ".mp4", "content");
 
     EXPECT_EQ(result.status, StorageStatus::ExclusiveUnavailable);
-    EXPECT_TRUE(std::filesystem::exists(storage.userDirectory("alice")));
-    EXPECT_EQ(directoryEntryCount(storage.userDirectory("alice")), 0);
+    EXPECT_FALSE(std::filesystem::exists(storage.userDirectory("alice")));
+    EXPECT_TRUE(std::filesystem::is_empty(temporary.path()));
 }
 
 TEST(VideoStorageTest, RejectsUnsafePathComponentsBeforeCreatingFiles) {

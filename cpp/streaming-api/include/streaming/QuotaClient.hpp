@@ -33,8 +33,7 @@ enum class QuotaReservationStatus {
  *
  * Un delta positivo reserva espacio (paso 2 del flujo de §7.1); un delta
  * negativo compensa (§7.5). El campo availableBytes solo se llena si la
- * respuesta de users-api lo incluyó (users-api lo envía en el 200, pero no en
- * el 403: ver §4.3 y las limitaciones registradas en el reporte de la tarea).
+ * respuesta de users-api lo incluyó; su PATCH actual no lo envía en un 403.
  */
 struct QuotaReservation {
     QuotaReservationStatus status{QuotaReservationStatus::Uncertain}; ///< Clasificación.

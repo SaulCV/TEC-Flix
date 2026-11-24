@@ -65,6 +65,23 @@ TEST(UploadValidatorTest, ParsesExactlyOneNamedFilePartAndIgnoresOtherFields) {
     EXPECT_EQ(parsed.content, "video-bytes");
 }
 
+TEST(UploadValidatorTest, PreservesBinaryBytesThatContainBoundaryPrefixes) {
+    const UploadValidator validator(100);
+    std::string content = "before\r\n--bXinside";
+    content.push_back('\0');
+    content += "after";
+    const std::string body =
+        "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"clip.mp4\"\r\n"
+        "\r\n" +
+        content + "\r\n--b--\r\n";
+
+    const FilePartParse parsed =
+        UploadValidator::parseFilePart("multipart/form-data; boundary=b", body);
+
+    ASSERT_EQ(validator.checkFilePart(parsed), UploadError::None);
+    EXPECT_EQ(parsed.content, content);
+}
+
 TEST(UploadValidatorTest, RejectsMissingDuplicateEmptyAndMalformedFileParts) {
     const std::string contentType = "multipart/form-data; boundary=b";
     const FilePartParse missing = UploadValidator::parseFilePart(

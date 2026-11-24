@@ -119,6 +119,25 @@ std::optional<std::string> extractBoundary(std::string_view contentType) {
     return boundary;
 }
 
+std::size_t findPartDelimiter(std::string_view body, std::string_view delimiter) {
+    std::size_t searchPosition = 0;
+    while (true) {
+        const std::size_t candidate = body.find(delimiter, searchPosition);
+        if (candidate == std::string_view::npos) {
+            return candidate;
+        }
+        const std::size_t suffixPosition = candidate + delimiter.size();
+        const std::string_view suffix = body.substr(suffixPosition);
+        // El prefijo puede aparecer en bytes del archivo; solo cuenta como
+        // límite MIME si lo sigue CRLF o el cierre "--".
+        if (suffix.starts_with("\r\n") || suffix == "--" ||
+            suffix.starts_with("--\r\n")) {
+            return candidate;
+        }
+        searchPosition = candidate + 1;
+    }
+}
+
 } // namespace
 
 UploadValidator::UploadValidator(std::uint64_t maxVideoBytes)
@@ -189,7 +208,7 @@ FilePartParse UploadValidator::parseFilePart(std::string_view contentType,
         }
         body.remove_prefix(2);
 
-        const std::size_t end = body.find(terminator);
+        const std::size_t end = findPartDelimiter(body, terminator);
         if (end == std::string_view::npos) {
             result.malformed = true;
             return result;

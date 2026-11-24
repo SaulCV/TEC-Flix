@@ -12,6 +12,28 @@ namespace tecflix::streaming {
 
 namespace {
 
+class EmptyDirectoryGuard final {
+public:
+    EmptyDirectoryGuard(std::filesystem::path directory, bool ownsDirectory)
+        : m_directory(std::move(directory)), m_ownsDirectory(ownsDirectory) {
+    }
+
+    ~EmptyDirectoryGuard() {
+        if (m_ownsDirectory) {
+            std::error_code ignored;
+            std::filesystem::remove(m_directory, ignored);
+        }
+    }
+
+    void release() noexcept {
+        m_ownsDirectory = false;
+    }
+
+private:
+    std::filesystem::path m_directory;
+    bool m_ownsDirectory;
+};
+
 /**
  * @brief Comprueba que una extensión sea segura para construir un nombre de archivo.
  *
@@ -113,12 +135,14 @@ StoreResult VideoStorage::store(std::string_view userId, std::string_view videoI
     const std::filesystem::path destination = userDirectoryPath / std::string(videoId);
 
     std::error_code ec;
-    std::filesystem::create_directories(userDirectoryPath, ec);
+    const bool userDirectoryCreated =
+        std::filesystem::create_directories(userDirectoryPath, ec);
     if (ec) {
         result.status = StorageStatus::Failure;
         result.message = "Cannot create the user directory: " + ec.message();
         return result;
     }
+    EmptyDirectoryGuard userDirectoryGuard(userDirectoryPath, userDirectoryCreated);
 
     // Staging hermano del destino (mismo volumen) con nombre único.
     std::string stagingError;
@@ -183,6 +207,7 @@ StoreResult VideoStorage::store(std::string_view userId, std::string_view videoI
     switch (m_exclusiveMove(*stagingDirectory, destination, moveError)) {
         case ExclusiveMoveStatus::Moved:
             stagingGuard.release();
+            userDirectoryGuard.release();
             result.status = StorageStatus::Stored;
             result.directory = destination;
             result.relativePath =

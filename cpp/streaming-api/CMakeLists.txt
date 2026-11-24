@@ -9,6 +9,7 @@ add_library(streaming-core STATIC
     src/UploadValidator.cpp
     src/StagingPublisher.cpp
     src/VideoStorage.cpp
+    src/UploadService.cpp
 )
 
 # C++20 en el objetivo de biblioteca (PUBLIC para propagarlo a quien lo enlace).
@@ -37,7 +38,36 @@ if(NOT DEFINED crow_SOURCE_DIR)
     FetchContent_MakeAvailable(crow)
 endif()
 
+# Crow v1.2.0 omits 411 from its response status-line table and silently turns
+# that response into 500. Keep the compatibility change in a private generated
+# include overlay; never edit the shared FetchContent source tree.
+set(_crow_http_connection "${crow_SOURCE_DIR}/include/crow/http_connection.h")
+set(_crow_main_header "${crow_SOURCE_DIR}/include/crow.h")
+set(_crow_compat_include "${CMAKE_CURRENT_BINARY_DIR}/crow-compat/include")
+file(READ "${_crow_http_connection}" _crow_http_connection_contents)
+file(READ "${_crow_main_header}" _crow_main_header_contents)
+set(_crow_411_entry [=[{411, "HTTP/1.1 411 Length Required\r\n"},]=])
+string(FIND "${_crow_http_connection_contents}" "${_crow_411_entry}" _crow_411_position)
+if(_crow_411_position EQUAL -1)
+    set(_crow_410_entry [=[{status::GONE, "HTTP/1.1 410 Gone\r\n"},]=])
+    string(FIND "${_crow_http_connection_contents}" "${_crow_410_entry}" _crow_410_position)
+    if(_crow_410_position EQUAL -1)
+        message(FATAL_ERROR "Crow response status table changed; cannot add required HTTP 411 support")
+    endif()
+    string(REPLACE "${_crow_410_entry}"
+                   "${_crow_410_entry}\n              ${_crow_411_entry}"
+                   _crow_http_connection_contents
+                   "${_crow_http_connection_contents}")
+endif()
+file(MAKE_DIRECTORY "${_crow_compat_include}/crow")
+file(WRITE "${_crow_compat_include}/crow.h" "${_crow_main_header_contents}")
+file(WRITE "${_crow_compat_include}/crow/http_connection.h"
+     "${_crow_http_connection_contents}")
+
 # Los encabezados del módulo se exponen como directorio público de inclusión.
+target_include_directories(streaming-core BEFORE PUBLIC
+    "${_crow_compat_include}"
+)
 target_include_directories(streaming-core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${asio_SOURCE_DIR}/asio/include
@@ -106,6 +136,8 @@ if(TECFLIX_BUILD_TESTS)
         tests/UploadValidatorTest.cpp
         tests/VideoStorageTest.cpp
         tests/AsioQuotaClientTest.cpp
+        tests/UploadServiceTest.cpp
+        tests/UploadControllerIntegrationTest.cpp
     )
 
     # Hereda C++20 y los encabezados de streaming-core; se enlaza con GTest::gtest
