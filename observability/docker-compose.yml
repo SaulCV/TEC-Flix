@@ -2,6 +2,7 @@ services:
   otel-collector:
     image: otel/opentelemetry-collector-contrib:latest
     container_name: tecflix-collector
+    restart: unless-stopped
     command: ["--config=/etc/otelcol/config.yaml"]
     volumes:
       - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
@@ -14,6 +15,7 @@ services:
   aspire-dashboard:
     image: mcr.microsoft.com/dotnet/aspire-dashboard:latest
     container_name: tecflix-dashboard
+    restart: unless-stopped
     ports:
       - "18888:18888"   # interfaz web de trazas
     environment:
@@ -23,6 +25,7 @@ services:
   prometheus:
     image: prom/prometheus:latest
     container_name: tecflix-prometheus
+    restart: unless-stopped
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -34,6 +37,7 @@ services:
   grafana:
     image: grafana/grafana:latest
     container_name: tecflix-grafana
+    restart: unless-stopped
     ports:
       - "3000:3000"
     environment:
@@ -50,6 +54,7 @@ services:
   mongodb:
     image: mongo:7
     container_name: tecflix-mongo
+    restart: unless-stopped
     ports:
       - "27017:27017"
     volumes:
