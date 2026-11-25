@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(users-api)
 
 set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(FetchContent)
 
@@ -31,30 +32,50 @@ FetchContent_MakeAvailable(crow)
 FetchContent_GetProperties(crow)
 include_directories("${crow_SOURCE_DIR}/include")
 
-# 3. Crear ejecutable
-add_executable(users-api
-        src/api/main.cpp
-        src/btree/BTreeNode.hpp
-        src/btree/BTree.hpp
-        include/models/User.hpp
-)
-
-# 4. Incluir tu carpeta local
-target_include_directories(users-api PRIVATE include)
-
 find_package(Threads REQUIRED)
 
-# 5. Enlazar librerías
-target_link_libraries(users-api
+# 3. Librería central reutilizable (para users-api y los futuros Unit Tests)
+add_library(users_core STATIC
+        include/models/User.hpp
+        include/models/UserDTOs.hpp
+        include/utils/SHA256.hpp
+        include/utils/UserValidator.hpp
+        src/utils/UserValidator.cpp
+        src/btree/BTreeNode.hpp
+        src/btree/BTree.hpp
+        include/storage/IUserRepository.hpp
+        include/storage/BTreeUserRepository.hpp
+        src/storage/BTreeUserRepository.cpp
+        include/service/UserService.hpp
+        src/service/UserService.cpp
+        include/api/UserController.hpp
+        src/api/UserController.cpp
+)
+
+target_include_directories(users_core PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(users_core PUBLIC
         common
         Threads::Threads
         Crow::Crow
 )
 
 if(WIN32)
-    target_link_libraries(users-api
+    target_link_libraries(users_core PUBLIC
             ws2_32
             wsock32
             mswsock
     )
 endif()
+
+# 4. Ejecutable principal
+add_executable(users-api
+        src/api/main.cpp
+)
+
+target_link_libraries(users-api PRIVATE
+        users_core
+)
