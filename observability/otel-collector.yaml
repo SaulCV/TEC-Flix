@@ -21,8 +21,10 @@ exporters:
     endpoint: 0.0.0.0:8889
     # Si un servicio deja de enviar datos, sus métricas desaparecen a los 30 s (útil para "salud")
     metric_expiration: 30s
-    resource_to_telemetry_conversion:
-      enabled: true
+    # Convierte los atributos del recurso (servicio, instancia) en etiquetas de Prometheus
+    resource_constant_labels:
+      included:
+        - "*"
 
 service:
   pipelines:
