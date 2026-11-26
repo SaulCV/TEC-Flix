@@ -120,3 +120,6 @@ endif()
 
 include(GoogleTest)
 gtest_discover_tests(metadata_tests DISCOVERY_TIMEOUT 30)
+# El ejecutable va en su propia carpeta (build/metadata-api/), igual que las otras APIs.
+# En la raíz de build/ chocaría con la carpeta del mismo nombre.
+set_target_properties(metadata-api PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
