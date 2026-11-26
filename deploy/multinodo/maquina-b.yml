@@ -1,0 +1,35 @@
+# Tecflix V2.0 - Computadora B
+# Levantar: docker compose -f deploy/multinodo/maquina-b.yml up -d
+name: tecflix-b
+
+services:
+  mongo3:
+    image: mongo:7
+    restart: unless-stopped
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27103"]
+    ports: ["27103:27103"]
+    volumes: [mongo3-data:/data/db]
+
+  metadata-api:
+    image: tecflix-cpp:latest
+    restart: unless-stopped
+    command: ["/app/bin/metadata-api"]
+    ports: ["28081:18081"]
+    environment:
+      MONGODB_URI: mongodb://${MACHINE_A_IP}:27101,${MACHINE_A_IP}:27102,${MACHINE_B_IP}:27103/?replicaSet=rs0
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://${MACHINE_A_IP}:4318
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=metadata-api-b
+
+  # Segundo balanceador: si cae A, la web puede apuntar a B
+  nginx:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    ports: ["18080:18080", "18081:18081"]
+    environment:
+      MACHINE_A_IP: ${MACHINE_A_IP}
+      MACHINE_B_IP: ${MACHINE_B_IP}
+    volumes:
+      - ./nginx/tecflix.conf.template:/etc/nginx/templates/default.conf.template:ro
+
+volumes:
+  mongo3-data:

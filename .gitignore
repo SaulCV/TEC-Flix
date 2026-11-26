@@ -160,3 +160,4 @@ cpp/build/
 
 # Datos generados al ejecutar las APIs
 usuarios.bin
+deploy/multinodo/.env
