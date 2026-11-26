@@ -1,6 +1,6 @@
 services:
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:latest
+    image: otel/opentelemetry-collector-contrib:0.166.0
     container_name: tecflix-collector
     restart: unless-stopped
     command: ["--config=/etc/otelcol/config.yaml"]

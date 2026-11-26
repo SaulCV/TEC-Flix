@@ -19,9 +19,9 @@ namespace tecflix::streaming {
  * recibe como parámetro del método transcode(); el runner de procesos se inyecta
  * mediante el constructor y permanece disponible durante toda la vida del objeto.
  *
- * Nota: la estrategia de publicación de archivos (directorio temporal exclusivo de la
- * operación, ausencia de sobrescrituras) se documentará en la implementación cuando
- * se resuelvan los detalles de diseño pendientes.
+ * La salida se genera en un staging hermano del destino y se publica mediante el
+ * movimiento exclusivo compartido StagingPublisher; nunca sobrescribe directorios
+ * existentes y limpia el staging propio ante fallos.
  */
 class FFmpegTranscoder final : public ITranscoder {
 public:

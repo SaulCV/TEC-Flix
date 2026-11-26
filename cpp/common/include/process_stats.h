@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// Lee el consumo de recursos del proceso actual (Linux).
+// Lee el consumo de recursos del proceso actual.
 class ProcessStats {
 public:
     // Memoria residente (RAM) que usa el proceso, en bytes.

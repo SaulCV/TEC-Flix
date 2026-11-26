@@ -1,4 +1,5 @@
 #include "streaming/FFmpegTranscoder.hpp"
+#include "streaming/StagingPublisher.hpp"
 
 #include <cctype>
 #include <chrono>
@@ -10,34 +11,6 @@
 #include <system_error>
 #include <utility>
 #include <vector>
-
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#else
-#include <cerrno>
-#if defined(__linux__)
-#include <fcntl.h>
-#include <sys/syscall.h>
-#include <unistd.h>
-
-// RENAME_NOREPLACE vive en <linux/fs.h> (no incluido por portabilidad) y AT_FDCWD
-// puede quedar tras niveles de feature macros; se definen los valores oficiales de
-// Linux cuando el entorno no los expone. Ambos se usan para el movimiento exclusivo
-// del directorio completo en la rama POSIX.
-#ifndef RENAME_NOREPLACE
-#define RENAME_NOREPLACE (1 << 0)
-#endif
-#ifndef AT_FDCWD
-#define AT_FDCWD (-100)
-#endif
-#endif
-#endif
 
 namespace tecflix::streaming {
 
@@ -58,9 +31,6 @@ constexpr const char* kMediaSegmentTemplate = "chunk-stream$RepresentationID$-$N
 
 /// Duración (segundos) de la sonda preliminar de decodificación de la entrada.
 constexpr int kProbeDurationSeconds = 1;
-
-/// Intentos máximos para crear un directorio temporal con nombre único.
-constexpr int kStagingAttemptLimit = 8;
 
 /// Tamaño máximo (bytes) leído al inspeccionar el manifiesto para validarlo.
 constexpr std::size_t kManifestInspectionLimit = 64 * 1024;
@@ -89,51 +59,11 @@ constexpr const char* const kInputAttributionMarkers[] = {
 // Utilidades de limpieza
 // ---------------------------------------------------------------------------
 
-/**
- * @brief Envoltorio RAII que elimina un directorio temporal al salir del ámbito.
- *
- * Solo se le confían directorios creados por la operación actual (el staging de la
- * transcodificación), lo que garantiza el cumplimiento de la regla 6.7 sin ramas de
- * limpieza manuales en cada salida de error. Todas las eliminaciones usan sobrecargas
- * con std::error_code para no lanzar excepciones desde el destructor.
- */
-class TempDirectoryGuard {
-public:
-    /**
-     * @brief Construye el guardián apuntando al directorio a eliminar.
-     * @param directory Ruta del directorio temporal creado por esta operación.
-     */
-    explicit TempDirectoryGuard(std::filesystem::path directory)
-        : m_directory(std::move(directory)) {
-    }
-
-    ~TempDirectoryGuard() {
-        if (!m_directory.empty()) {
-            std::error_code ignored;
-            std::filesystem::remove_all(m_directory, ignored);
-        }
-    }
-
-    /**
-     * @brief Libera la propiedad del directorio temporal sin eliminarlo.
-     *
-     * Tras un movimiento exclusivo exitoso la ruta del staging ya no pertenece a esta
-     * operación: fue renombrada íntegra hacia el destino final. Se invalida el guardián
-     * para que su destructor no intente eliminar esa ruta, que esta operación dejó de
-     * poseer en el instante en que el sistema operativo completó el movimiento.
-     */
-    void release() noexcept {
-        m_directory.clear();
-    }
-
-    TempDirectoryGuard(const TempDirectoryGuard&) = delete;
-    TempDirectoryGuard& operator=(const TempDirectoryGuard&) = delete;
-    TempDirectoryGuard(TempDirectoryGuard&&) = delete;
-    TempDirectoryGuard& operator=(TempDirectoryGuard&&) = delete;
-
-private:
-    std::filesystem::path m_directory; ///< Directorio temporal propiedad de este guardián.
-};
+// El guardián RAII del directorio temporal (TempDirectoryGuard en DIPT-19) fue
+// extraído como StagingDirectoryGuard en streaming/StagingPublisher.hpp para
+// reutilizarlo en VideoStorage (DIPT-24) sin duplicar código. El comportamiento
+// es idéntico: elimina únicamente el staging de esta operación al salir del
+// ámbito y se libera con release() tras una publicación exitosa.
 
 // ---------------------------------------------------------------------------
 // Construcción de resultados y resolución de FFmpeg
@@ -357,158 +287,26 @@ bool probeOutputSuggestsInvalidInput(const std::string& standardError) {
 // Directorio temporal exclusivo
 // ---------------------------------------------------------------------------
 
-/**
- * @brief Crea el directorio temporal exclusivo hermano del destino (condición 1).
- *
- * El nombre combina el nombre del destino, una marca de tiempo y un contador de
- * intentos; la creación con std::filesystem::create_directory es exclusiva en
- * Windows (CreateDirectoryW con ERROR_ALREADY_EXISTS) y en POSIX (mkdir con EEXIST),
- * por lo que un nombre ocupado simplemente provoca otro intento. El directorio se
- * sitúa junto al destino final para que la posterior publicación no atraviese
- * sistemas de archivos distintos.
- *
- * @param parentDirectory Directorio que contendrá el temporal (padre del destino).
- * @param outputDirectory Directorio final de la operación (para derivar el nombre base).
- * @param errorMessage Salida: razón del fallo cuando no se pudo crear el temporal.
- * @return Ruta del directorio temporal creado; std::nullopt si falló la creación.
- */
-std::optional<std::filesystem::path> createStagingDirectory(
-    const std::filesystem::path& parentDirectory,
-    const std::filesystem::path& outputDirectory,
-    std::string& errorMessage) {
-    const auto timestamp = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                               std::chrono::system_clock::now().time_since_epoch())
-                               .count();
-    std::string baseName = outputDirectory.filename().string();
-    if (baseName.empty()) {
-        baseName = "output";
-    }
-    for (int attempt = 0; attempt < kStagingAttemptLimit; ++attempt) {
-        const std::filesystem::path candidate =
-            parentDirectory / ("." + baseName + ".staging-" + std::to_string(timestamp) +
-                               "-" + std::to_string(attempt));
-        std::error_code ec;
-        if (std::filesystem::create_directory(candidate, ec)) {
-            return candidate;
-        }
-        if (ec) {
-            errorMessage =
-                "Cannot create the temporary staging directory: " + ec.message();
-            return std::nullopt;
-        }
-        // false sin error: el nombre ya existe; se reintenta con otro sufijo.
-    }
-    errorMessage = "Could not obtain a unique temporary staging directory after " +
-                   std::to_string(kStagingAttemptLimit) + " attempts.";
-    return std::nullopt;
-}
+// El helper createStagingDirectory fue extraído a streaming/StagingPublisher
+// (DIPT-24) para reutilizarlo en VideoStorage sin duplicar código; su
+// comportamiento es idéntico (staging hermano del destino, nombre único con
+// timestamp e intentos, creación exclusiva).
 
 // ---------------------------------------------------------------------------
 // Movimiento exclusivo y publicación del directorio completo
 // ---------------------------------------------------------------------------
 
-/**
- * @brief Resultado del intento de mover un directorio de forma exclusiva.
- */
-enum class ExclusiveMoveStatus {
-    Moved,             ///< El directorio fue movido íntegro de forma exclusiva y atómica.
-    DestinationExists, ///< El destino ya existe: nada fue tocado.
-    Unavailable,       ///< La operación exclusiva no está disponible en este sistema.
-    Failed             ///< Otro fallo del sistema de archivos.
-};
-
-/**
- * @brief Mueve el directorio staging completo al destino de forma exclusiva y atómica.
- *
- * Windows: MoveFileExW con dwFlags = 0 — sin MOVEFILE_REPLACE_EXISTING (jamás
- * reemplaza un destino existente) y sin MOVEFILE_COPY_ALLOWED (no copia entre
- * volúmenes, solo mueve dentro del mismo). std::filesystem::path almacena la ruta en
- * Windows como UTF-16 nativo (value_type = wchar_t), por lo que .wstring() entrega la
- * representación UTF-16 correcta sin pasar por la codificación ANSI del sistema.
- *
- * Linux: renameat2() con RENAME_NOREPLACE (kernel ≥ 3.15), invocado vía syscall()
- * para no depender de que la glibc (≥ 2.28) lo declare. El flag hace que el kernel
- * falle con EEXIST si el destino ya existe, sin reemplazarlo jamás.
- *
- * Si la operación no está disponible (sistema distinto de Windows/Linux, cabeceras
- * sin SYS_renameat2 o kernel antiguo que responde ENOSYS/EINVAL), se devuelve
- * Unavailable y el llamador lo convierte en StorageError: NO se recurre a rename() ni
- * a ninguna variante insegura que pudiera sobrescribir un destino preexistente (5.4).
- *
- * @param source Ruta del directorio temporal (hermano del destino, mismo volumen).
- * @param destination Ruta del directorio final aún inexistente.
- * @param errorMessage Salida: detalle del fallo cuando el resultado no es Moved.
- * @return Estado exclusivo de la operación solicitada.
- */
-ExclusiveMoveStatus moveDirectoryExclusively(const std::filesystem::path& source,
-                                             const std::filesystem::path& destination,
-                                             std::string& errorMessage) {
-#ifdef _WIN32
-    // En Windows path::wstring() es la representación nativa UTF-16; no hay
-    // conversión por codificación ancha intermedia que pueda perder caracteres.
-    const std::wstring sourceNative = source.wstring();
-    const std::wstring destinationNative = destination.wstring();
-    // dwFlags = 0: sin MOVEFILE_REPLACE_EXISTING (nunca sustituye un destino
-    // preexistente) y sin MOVEFILE_COPY_ALLOWED (nunca copia entre volúmenes).
-    if (MoveFileExW(sourceNative.c_str(), destinationNative.c_str(), 0) != FALSE) {
-        return ExclusiveMoveStatus::Moved;
-    }
-    const DWORD lastError = GetLastError();
-    switch (lastError) {
-        case ERROR_ALREADY_EXISTS:
-        case ERROR_FILE_EXISTS:
-        case ERROR_DIR_NOT_EMPTY:
-            return ExclusiveMoveStatus::DestinationExists;
-        case ERROR_NOT_SAME_DEVICE:
-            errorMessage =
-                "The staging directory and the output directory are not on the same "
-                "volume (MoveFileExW without MOVEFILE_COPY_ALLOWED refuses to copy): " +
-                std::system_category().message(static_cast<int>(lastError));
-            return ExclusiveMoveStatus::Failed;
-        default:
-            errorMessage =
-                "MoveFileExW could not move the staging directory into place: " +
-                std::system_category().message(static_cast<int>(lastError));
-            return ExclusiveMoveStatus::Failed;
-    }
-#elif defined(__linux__)
-    // syscall() evita depender de que la glibc declare renameat2() (requiere ≥ 2.28);
-    // RENAME_NOREPLACE garantiza que el kernel falle con EEXIST sin reemplazar jamás
-    // un directorio de destino preexistente, aun si otro proceso lo crea en paralelo.
-    if (::syscall(SYS_renameat2, AT_FDCWD, source.c_str(), AT_FDCWD,
-                  destination.c_str(), RENAME_NOREPLACE) == 0) {
-        return ExclusiveMoveStatus::Moved;
-    }
-    const int errorNumber = errno;
-    if (errorNumber == EEXIST || errorNumber == ENOTEMPTY) {
-        return ExclusiveMoveStatus::DestinationExists;
-    }
-    if (errorNumber == ENOSYS || errorNumber == EINVAL) {
-        // Kernel sin renameat2 o sin RENAME_NOREPLACE: no existe una alternativa
-        // exclusiva y segura, por lo que NO se recurre a rename() a ciegas.
-        errorMessage =
-            "renameat2(RENAME_NOREPLACE) is not supported by this kernel: " +
-            std::system_category().message(errorNumber);
-        return ExclusiveMoveStatus::Unavailable;
-    }
-    errorMessage = "renameat2(RENAME_NOREPLACE) failed: " +
-                   std::system_category().message(errorNumber);
-    return ExclusiveMoveStatus::Failed;
-#else
-    static_cast<void>(source);
-    static_cast<void>(destination);
-    errorMessage =
-        "exclusive whole-directory move (MoveFileExW / renameat2) is not implemented "
-        "on this platform";
-    return ExclusiveMoveStatus::Unavailable;
-#endif
-}
+// El enum ExclusiveMoveStatus y el helper moveDirectoryExclusively fueron
+// extraídos a streaming/StagingPublisher (DIPT-24) para reutilizarlos en
+// VideoStorage sin duplicar código; su comportamiento es idéntico: MoveFileExW
+// con dwFlags = 0 en Windows y renameat2() con RENAME_NOREPLACE en Linux, sin
+// alternativa insegura cuando el mecanismo exclusivo no está disponible.
 
 /**
  * @brief Publica el directorio temporal moviéndolo íntegro al destino final (5.4 / 6.7).
  *
  * Estrategia aprobada: un único movimiento exclusivo y atómico del directorio staging
- * completo hacia outputDirectory, implementado por moveDirectoryExclusively():
+ * completo hacia outputDirectory, implementado por StagingPublisher::moveDirectoryExclusively():
  *
  * - Windows: MoveFileExW con dwFlags = 0 (sin MOVEFILE_REPLACE_EXISTING ni
  *   MOVEFILE_COPY_ALLOWED) y rutas UTF-16 nativas.
@@ -541,7 +339,8 @@ ExclusiveMoveStatus moveDirectoryExclusively(const std::filesystem::path& source
 TranscodeResult publishStaging(const std::filesystem::path& stagingDirectory,
                                const std::filesystem::path& outputDirectory) {
     std::string moveError;
-    switch (moveDirectoryExclusively(stagingDirectory, outputDirectory, moveError)) {
+    switch (StagingPublisher::moveDirectoryExclusively(stagingDirectory, outputDirectory,
+                                                       moveError)) {
         case ExclusiveMoveStatus::Moved:
             return TranscodeResult::success(outputDirectory / kManifestFileName);
         case ExclusiveMoveStatus::DestinationExists:
@@ -664,7 +463,8 @@ TranscodeResult FFmpegTranscoder::transcode(const std::filesystem::path& inputPa
 
     std::string stagingError;
     const std::optional<std::filesystem::path> stagingDirectory =
-        createStagingDirectory(parentDirectory, outputDirectory, stagingError);
+        StagingPublisher::createStagingDirectory(parentDirectory, outputDirectory,
+                                                 stagingError);
     if (!stagingDirectory.has_value()) {
         return makeFailure(TranscodeErrorCode::StorageError, stagingError);
     }
@@ -679,7 +479,7 @@ TranscodeResult FFmpegTranscoder::transcode(const std::filesystem::path& inputPa
                                stagingDirectory->string());
     }
     // Cualquier salida posterior retira los temporales de esta operación (regla 6.7).
-    TempDirectoryGuard stagingGuard(*stagingDirectory);
+    StagingDirectoryGuard stagingGuard(*stagingDirectory);
 
     // 5. Transcodificación MPEG-DASH (reglas 2, 3, 4 y 6; códecs desde TranscodeConfig).
     const ProcessResult conversion =
