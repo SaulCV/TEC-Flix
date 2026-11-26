@@ -18,6 +18,13 @@ x-metadata-env: &metadata-env
   <<: *telemetry
   MONGODB_URI: mongodb://mongo1:27017,mongo2:27017,mongo3:27017/?replicaSet=rs0
 
+x-streaming-env: &streaming-env
+  <<: *telemetry
+  STREAMING_PORT: "18082"
+  STREAMING_STORAGE_ROOT: /videos
+  # A través de Nginx: el PATCH de cuota llega siempre a una instancia sana de users-api
+  USERS_API_BASE_URL: http://nginx:18080
+
 services:
   mongo1: &mongo
     image: mongo:7
@@ -71,6 +78,24 @@ services:
       OTEL_RESOURCE_ATTRIBUTES: service.instance.id=users-api-1
     volumes:
       - users1-data:/data
+  
+  streaming-api-1:
+    <<: *cpp-service
+    command: ["/app/bin/streaming-api"]
+    environment:
+      <<: *streaming-env
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=streaming-api-1
+    volumes:
+      - videos:/videos
+
+  streaming-api-2:
+    <<: *cpp-service
+    command: ["/app/bin/streaming-api"]
+    environment:
+      <<: *streaming-env
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=streaming-api-2
+    volumes:
+      - videos:/videos
 
   nginx:
     image: nginx:1.28-alpine
@@ -78,12 +103,14 @@ services:
     ports:
       - "18080:18080"
       - "18081:18081"
+      - "18082:18082"
     volumes:
       - ./nginx/tecflix.conf:/etc/nginx/conf.d/default.conf:ro
-    depends_on: [metadata-api-1, metadata-api-2, users-api-1]
+    depends_on: [metadata-api-1, metadata-api-2, users-api-1, streaming-api-1, streaming-api-2]
 
 volumes:
   mongo1-data:
   mongo2-data:
   mongo3-data:
   users1-data:
+  videos:
