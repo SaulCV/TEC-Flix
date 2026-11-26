@@ -99,7 +99,7 @@ Objetivo: que las APIs de Usuarios, Metadata y Streaming corran en al menos 2 m�
 |---|---|---|
 | metadata-api | MongoDB | 2 instancias sin estado + MongoDB replica set (3 nodos, elección automática de primario) |
 | users-api | Árbol B en `usuarios.bin` | Primario y réplica: solo el primario escribe y replica cada `insert`/`update` (propuesta en revisión) |
-| streaming-api | Archivos de video | 2 instancias + almacenamiento compartido (pendiente) |
+| streaming-api | Archivos de video | 2 instancias con volumen compartido (simulación); almacenamiento compartido entre 2 máquinas pendiente |
 
 ### Cómo levantarlo
 - Simulación en una máquina: `docker compose -f deploy/docker-compose.yml up -d --build`
