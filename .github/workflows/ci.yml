@@ -60,7 +60,7 @@ jobs:
         run: docker run --rm -v "$PWD/observability:/cfg" --entrypoint promtool prom/prometheus:latest check config /cfg/prometheus.yml
 
       - name: Validar configuracion del colector
-        run: docker run --rm -v "$PWD/observability:/cfg" otel/opentelemetry-collector-contrib:latest validate --config=/cfg/otel-collector.yaml
+        run: docker run --rm -v "$PWD/observability:/cfg" otel/opentelemetry-collector-contrib:0.166.0 validate --config=/cfg/otel-collector.yaml
 
   e2e:
     name: Pruebas E2E (Playwright)
