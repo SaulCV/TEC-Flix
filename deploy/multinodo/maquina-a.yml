@@ -1,0 +1,60 @@
+# Tecflix V2.0 - Computadora A
+# Levantar: docker compose -f deploy/multinodo/maquina-a.yml up -d
+name: tecflix-a
+
+x-mongo: &mongo
+  image: mongo:7
+  restart: unless-stopped
+
+x-cpp: &cpp
+  image: tecflix-cpp:latest
+  restart: unless-stopped
+
+x-telemetry: &telemetry
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://${MACHINE_A_IP}:4318
+
+services:
+  mongo1:
+    <<: *mongo
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27101"]
+    ports: ["27101:27101"]
+    volumes: [mongo1-data:/data/db]
+
+  mongo2:
+    <<: *mongo
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27102"]
+    ports: ["27102:27102"]
+    volumes: [mongo2-data:/data/db]
+
+  metadata-api:
+    <<: *cpp
+    command: ["/app/bin/metadata-api"]
+    ports: ["28081:18081"]
+    environment:
+      <<: *telemetry
+      MONGODB_URI: mongodb://${MACHINE_A_IP}:27101,${MACHINE_A_IP}:27102,${MACHINE_B_IP}:27103/?replicaSet=rs0
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=metadata-api-a
+
+  users-api:
+    <<: *cpp
+    command: ["/app/bin/users-api"]
+    ports: ["28080:18080"]
+    environment:
+      <<: *telemetry
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=users-api-a
+    volumes: [users-data:/data]
+
+  nginx:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    ports: ["18080:18080", "18081:18081"]
+    environment:
+      MACHINE_A_IP: ${MACHINE_A_IP}
+      MACHINE_B_IP: ${MACHINE_B_IP}
+    volumes:
+      - ./nginx/tecflix.conf.template:/etc/nginx/templates/default.conf.template:ro
+
+volumes:
+  mongo1-data:
+  mongo2-data:
+  users-data:

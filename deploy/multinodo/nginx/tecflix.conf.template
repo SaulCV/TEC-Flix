@@ -1,0 +1,31 @@
+# Balanceador de Tecflix en 2 máquinas. Las IP vienen del archivo .env
+upstream metadata_api {
+    server ${MACHINE_A_IP}:28081 max_fails=1 fail_timeout=10s;
+    server ${MACHINE_B_IP}:28081 max_fails=1 fail_timeout=10s;
+}
+
+upstream users_api {
+    server ${MACHINE_A_IP}:28080;
+}
+
+server {
+    listen 18081;
+    location / {
+        proxy_pass http://metadata_api;
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+        proxy_next_upstream_tries 2;
+        proxy_connect_timeout 2s;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+
+server {
+    listen 18080;
+    location / {
+        proxy_pass http://users_api;
+        proxy_connect_timeout 2s;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
