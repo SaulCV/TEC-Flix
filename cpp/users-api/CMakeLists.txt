@@ -47,9 +47,20 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(googletest)
 
+# 4. cpp-httplib: cliente HTTP para la replicación entre instancias (solo HTTP, sin TLS)
+set(HTTPLIB_USE_OPENSSL_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
+set(HTTPLIB_USE_ZLIB_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
+set(HTTPLIB_USE_BROTLI_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+        httplib
+        GIT_REPOSITORY https://github.com/yhirose/cpp-httplib.git
+        GIT_TAG v0.18.3
+)
+FetchContent_MakeAvailable(httplib)
+
 find_package(Threads REQUIRED)
 
-# 4. Librería central reutilizable
+# 5. Librería central reutilizable
 add_library(users_core STATIC
         include/models/User.hpp
         include/models/UserDTOs.hpp
@@ -61,10 +72,22 @@ add_library(users_core STATIC
         include/storage/IUserRepository.hpp
         include/storage/BTreeUserRepository.hpp
         src/storage/BTreeUserRepository.cpp
+        include/storage/SynchronizedUserRepository.hpp
+        src/storage/SynchronizedUserRepository.cpp
+        include/config/ServerConfig.hpp
+        src/config/ServerConfig.cpp
+        include/replication/UserCodec.hpp
+        src/replication/UserCodec.cpp
+        include/replication/ReplicationClient.hpp
+        src/replication/ReplicationClient.cpp
+        include/replication/ReplicatingUserRepository.hpp
+        src/replication/ReplicatingUserRepository.cpp
         include/service/UserService.hpp
         src/service/UserService.cpp
         include/api/UserController.hpp
         src/api/UserController.cpp
+        include/api/ReplicationController.hpp
+        src/api/ReplicationController.cpp
 )
 
 target_include_directories(users_core PUBLIC
@@ -76,6 +99,7 @@ target_link_libraries(users_core PUBLIC
         common
         Threads::Threads
         Crow::Crow
+        httplib::httplib
 )
 
 if(WIN32)
@@ -86,13 +110,13 @@ if(WIN32)
     )
 endif()
 
-# 5. Ejecutable principal
+# 6. Ejecutable principal
 add_executable(users-api
         src/api/main.cpp
 )
 target_link_libraries(users-api PRIVATE users_core)
 
-# 6. Suite de Pruebas Unitarias
+# 7. Suite de Pruebas Unitarias
 enable_testing()
 add_executable(users_tests
         tests/test_users_core.cpp
