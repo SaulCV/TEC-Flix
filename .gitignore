@@ -160,3 +160,6 @@ cpp/build/
 
 # Datos generados al ejecutar las APIs
 usuarios.bin
+
+third_party/
+tools/

@@ -3,7 +3,15 @@ project(metadata-api)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
+option(ENABLE_COVERAGE "Habilitar instrumentacion de cobertura gcov" OFF)
+
+if(ENABLE_COVERAGE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options(--coverage -O0 -g)
+    add_link_options(--coverage)
+    add_compile_definitions(ENABLE_COVERAGE)
+endif()
 
 include(FetchContent)
 
@@ -30,7 +38,10 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(Crow)
 
 # 3. MongoDB C++ Driver
-set(CMAKE_PREFIX_PATH "C:/msys64/ucrt64" CACHE PATH "" FORCE)
+if(WIN32)
+    set(CMAKE_PREFIX_PATH "C:/msys64/ucrt64" CACHE PATH "" FORCE)
+endif()
+
 set(BUILD_VERSION "4.6.2" CACHE STRING "" FORCE)
 set(ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 set(ENABLE_UNINSTALL OFF CACHE BOOL "" FORCE)
@@ -43,9 +54,21 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(mongocxx)
 
+# 4. GoogleTest
+if(NOT TARGET GTest::gtest_main)
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+            googletest
+            GIT_REPOSITORY https://github.com/google/googletest.git
+            GIT_TAG v1.15.2
+            GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(googletest)
+endif()
+
 find_package(Threads REQUIRED)
 
-# Librería central reutilizable (tanto por la API como por los Unit Tests)
+# Librería central reutilizable
 add_library(metadata_core STATIC
         src/models/VideoMetadata.hpp
         src/utils/VideoValidator.hpp
@@ -80,3 +103,20 @@ endif()
 # Ejecutable principal
 add_executable(metadata-api src/main.cpp)
 target_link_libraries(metadata-api PRIVATE metadata_core)
+
+# Suite de Pruebas Unitarias
+enable_testing()
+add_executable(metadata_tests
+        tests/test_metadata_core.cpp
+)
+target_link_libraries(metadata_tests PRIVATE
+        metadata_core
+        GTest::gtest
+)
+
+if(ENABLE_COVERAGE AND WIN32)
+    target_link_options(metadata_tests PRIVATE -Wl,--export-all-symbols)
+endif()
+
+include(GoogleTest)
+gtest_discover_tests(metadata_tests DISCOVERY_TIMEOUT 30)
