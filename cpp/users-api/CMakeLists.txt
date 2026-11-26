@@ -4,6 +4,13 @@ project(users-api)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+option(ENABLE_COVERAGE "Habilitar instrumentacion de cobertura gcov" OFF)
+
+if(ENABLE_COVERAGE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options(--coverage -O0 -g)
+    add_link_options(--coverage)
+endif()
+
 include(FetchContent)
 
 # 1. Configurar Asio
@@ -14,7 +21,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(asio)
 
-# Es obligatorio definir esta variable para que Crow pueda compilar
 set(ASIO_INCLUDE_DIR "${asio_SOURCE_DIR}/asio/include" CACHE PATH "Ruta de Asio")
 include_directories(${ASIO_INCLUDE_DIR})
 
@@ -32,9 +38,18 @@ FetchContent_MakeAvailable(crow)
 FetchContent_GetProperties(crow)
 include_directories("${crow_SOURCE_DIR}/include")
 
+# 3. Configurar GoogleTest
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+FetchContent_Declare(
+        googletest
+        GIT_REPOSITORY https://github.com/google/googletest.git
+        GIT_TAG v1.15.2
+)
+FetchContent_MakeAvailable(googletest)
+
 find_package(Threads REQUIRED)
 
-# 3. Librería central reutilizable (para users-api y los futuros Unit Tests)
+# 4. Librería central reutilizable
 add_library(users_core STATIC
         include/models/User.hpp
         include/models/UserDTOs.hpp
@@ -71,11 +86,21 @@ if(WIN32)
     )
 endif()
 
-# 4. Ejecutable principal
+# 5. Ejecutable principal
 add_executable(users-api
         src/api/main.cpp
 )
+target_link_libraries(users-api PRIVATE users_core)
 
-target_link_libraries(users-api PRIVATE
-        users_core
+# 6. Suite de Pruebas Unitarias
+enable_testing()
+add_executable(users_tests
+        tests/test_users_core.cpp
 )
+target_link_libraries(users_tests PRIVATE
+        users_core
+        GTest::gtest_main
+)
+
+include(GoogleTest)
+gtest_discover_tests(users_tests)
