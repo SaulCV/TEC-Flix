@@ -47,18 +47,21 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(googletest)
 
+find_package(Threads REQUIRED)
 # 4. cpp-httplib: cliente HTTP para la replicación entre instancias (solo HTTP, sin TLS)
-set(HTTPLIB_USE_OPENSSL_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
-set(HTTPLIB_USE_ZLIB_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
-set(HTTPLIB_USE_BROTLI_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
+# cpp-httplib es header-only: se descarga sin ejecutar su CMake,
+# porque su CMake fija BUILD_SHARED_LIBS=OFF y eso apaga mongocxx_shared.
 FetchContent_Declare(
-        httplib
-        GIT_REPOSITORY https://github.com/yhirose/cpp-httplib.git
-        GIT_TAG v0.18.3
+    httplib
+    GIT_REPOSITORY https://github.com/yhirose/cpp-httplib.git
+    GIT_TAG        v0.18.3
+    GIT_SHALLOW    TRUE
+    SOURCE_SUBDIR  no-cmake
 )
 FetchContent_MakeAvailable(httplib)
-
-find_package(Threads REQUIRED)
+add_library(httplib INTERFACE)
+add_library(httplib::httplib ALIAS httplib)
+target_include_directories(httplib INTERFACE ${httplib_SOURCE_DIR})
 
 # 5. Librería central reutilizable
 add_library(users_core STATIC
