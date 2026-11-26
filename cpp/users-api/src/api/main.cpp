@@ -10,7 +10,9 @@
 #include "telemetry.h"
 
 #include <iostream>
+#include <chrono>
 #include <memory>
+#include <thread>
 
 int main() {
     Telemetry telemetry("users-api");
@@ -20,8 +22,18 @@ int main() {
 
     // La réplica copia el archivo del primario antes de abrir su árbol B
     if (config.isReplica()) {
+        // El primario puede estar arrancando al mismo tiempo: se reintenta unos segundos
+        constexpr int kSnapshotAttempts = 10;
+        constexpr std::chrono::seconds kSnapshotRetryDelay{1};
         ReplicationClient primary(config.primaryUrl());
-        if (primary.downloadSnapshot(config.dataFile())) {
+        bool received = false;
+        for (int attempt = 1; attempt <= kSnapshotAttempts && !received; ++attempt) {
+            received = primary.downloadSnapshot(config.dataFile());
+            if (!received && attempt < kSnapshotAttempts) {
+                std::this_thread::sleep_for(kSnapshotRetryDelay);
+            }
+        }
+        if (received) {
             std::cout << "[replicacion] Copia inicial recibida del primario" << std::endl;
         } else {
             std::cerr << "[replicacion] El primario no respondió; se usa el archivo local" << std::endl;
