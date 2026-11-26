@@ -13,7 +13,7 @@ services:
       - aspire-dashboard
 
   aspire-dashboard:
-    image: mcr.microsoft.com/dotnet/aspire-dashboard:latest
+    image: mcr.microsoft.com/dotnet/aspire-dashboard@sha256:e69a221d6d4ce3ee9bd74b9474c073dd154ef8df7eaa535c2f50f4a554adce54
     container_name: tecflix-dashboard
     restart: unless-stopped
     ports:
@@ -23,7 +23,7 @@ services:
       - DASHBOARD__FRONTEND__AUTHMODE=Unsecured
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.16.0
     container_name: tecflix-prometheus
     restart: unless-stopped
     volumes:
@@ -35,7 +35,7 @@ services:
       - otel-collector
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.3.1
     container_name: tecflix-grafana
     restart: unless-stopped
     ports:
