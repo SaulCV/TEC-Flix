@@ -91,14 +91,14 @@ trazas → Aspire (localhost:18888) y métricas → Prometheus (localhost:9090) 
 Objetivo: que las APIs de Usuarios, Metadata y Streaming corran en al menos 2 máquinas, y que la caída de una instancia no detenga el sistema.
 
 ### Arquitectura
-- **Nginx** reparte las peticiones entre las instancias de cada API y usa los mismos puertos que la V1.0 (18080 usuarios, 18081 metadata), así que la web no cambia.
+- **Nginx** reparte las peticiones entre las instancias de cada API y usa los mismos puertos que la V1.0 (18080 usuarios, 18081 metadata, 18082 streaming), así que la web no cambia.
 - Si una instancia falla o responde 502/503/504, Nginx reintenta en la otra (`proxy_next_upstream`).
 - **Separación de estado:** las APIs no guardan datos propios; el estado vive en servicios con su propia redundancia.
 
 | Componente | Estado | Estrategia de redundancia |
 |---|---|---|
 | metadata-api | MongoDB | 2 instancias sin estado + MongoDB replica set (3 nodos, elección automática de primario) |
-| users-api | Árbol B en `usuarios.bin` | Primario y réplica: solo el primario escribe y replica cada `insert`/`update` (propuesta en revisión) |
+| users-api | Árbol B (`usuarios.bin`) | Primario + réplica con replicación asíncrona; Nginx envía escrituras solo al primario y reparte lecturas/login; la réplica arranca con una copia completa (`/internal/snapshot`). Si cae el primario, el login sigue y el registro no. |
 | streaming-api | Archivos de video | 2 instancias con volumen compartido (simulación); almacenamiento compartido entre 2 máquinas pendiente |
 
 ### Cómo levantarlo
@@ -111,6 +111,9 @@ Objetivo: que las APIs de Usuarios, Metadata y Streaming corran en al menos 2 m�
 - Al apagar una instancia, las peticiones siguen respondiendo 200 y todo el tráfico pasa a la otra.
 - Al apagar el primario de MongoDB, los otros nodos eligen uno nuevo y el servicio se recupera solo; el nodo caído vuelve como secundario.
 - El dashboard de Grafana (sección "Redundancia") muestra cuántas instancias de cada API están activas y cómo se reparte el tráfico.
+- Un registro hecho por Nginx llega también a `users-api-2` (`POST /internal/replicate` → 200).
+- Con `users-api-1` apagado, el login responde 200 desde la réplica y el registro responde 504 (limitación aceptada).
+- Las rutas `/internal/` pedidas desde afuera responden 403.
 
 ### Limitaciones conocidas
 - Con 2 computadoras, MongoDB tolera la caída de la computadora B (A conserva la mayoría, 2 de 3 nodos), pero no la de A. Tolerar cualquiera de las dos requiere un tercer nodo en una tercera máquina.
