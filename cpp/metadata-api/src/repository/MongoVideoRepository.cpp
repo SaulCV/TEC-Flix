@@ -14,6 +14,8 @@
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
+#include <mongocxx/options/index.hpp>
+#include <mongocxx/pipeline.hpp>
 
 using bsoncxx::builder::stream::close_array;
 using bsoncxx::builder::stream::close_document;
@@ -87,14 +89,20 @@ Video documentToVideo(bsoncxx::document::view doc) {
 MongoVideoRepository::MongoVideoRepository(mongocxx::pool& pool, std::string dbName, std::string collectionName)
     : pool_(pool), dbName_(std::move(dbName)), collectionName_(std::move(collectionName)) {}
 
+//Primer cambio de Performance cuantro indices compuestos
 void MongoVideoRepository::ensureIndexes() {
     try {
         auto client = pool_.acquire();
         auto col = (*client)[dbName_][collectionName_];
-        col.create_index(document{} << "estado_acceso" << 1 << "autor" << 1 << finalize);
-        col.create_index(document{} << "titulo" << 1 << finalize);
-        col.create_index(document{} << "autor" << 1 << finalize);
-        col.create_index(document{} << "fecha_carga" << -1 << finalize);
+
+        mongocxx::options::index opts{};
+        opts.background(true);
+
+        // Índices compuestos ESR (Equality -> Sort) para cubrir filtro + ordenamiento
+        col.create_index(document{} << "estado_acceso" << 1 << "fecha_carga" << -1 << finalize, opts);
+        col.create_index(document{} << "estado_acceso" << 1 << "titulo" << 1 << finalize, opts);
+        col.create_index(document{} << "autor" << 1 << "fecha_carga" << -1 << finalize, opts);
+        col.create_index(document{} << "autor" << 1 << "titulo" << 1 << finalize, opts);
     } catch (const std::exception& e) {
         std::cerr << "[WARN] No se pudieron crear indices iniciales: " << e.what() << std::endl;
     }
