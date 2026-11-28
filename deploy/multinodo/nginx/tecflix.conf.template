@@ -1,11 +1,31 @@
 # Balanceador de Tecflix en 2 máquinas. Las IP vienen del archivo .env
+# (las variables de Nginx como $host no se tocan: solo se reemplazan MACHINE_A_IP y MACHINE_B_IP)
+
 upstream metadata_api {
     server ${MACHINE_A_IP}:28081 max_fails=1 fail_timeout=10s;
     server ${MACHINE_B_IP}:28081 max_fails=1 fail_timeout=10s;
 }
 
-upstream users_api {
+# users-api: lecturas y login a las dos máquinas, escrituras solo al primario (A)
+upstream users_api_all {
+    server ${MACHINE_A_IP}:28080 max_fails=1 fail_timeout=10s;
+    server ${MACHINE_B_IP}:28080 max_fails=1 fail_timeout=10s;
+}
+
+upstream users_api_primary {
     server ${MACHINE_A_IP}:28080;
+}
+
+map $request_method $users_backend {
+    default users_api_primary;
+    GET     users_api_all;
+    HEAD    users_api_all;
+    OPTIONS users_api_all;
+}
+
+upstream streaming_api {
+    server ${MACHINE_A_IP}:28082 max_fails=1 fail_timeout=10s;
+    server ${MACHINE_B_IP}:28082 max_fails=1 fail_timeout=10s;
 }
 
 server {
@@ -22,9 +42,44 @@ server {
 
 server {
     listen 18080;
-    location / {
-        proxy_pass http://users_api;
+
+    # La replicación es interna: no se expone hacia afuera
+    location /internal/ {
+        return 403;
+    }
+
+    # El login es un POST pero solo lee: puede ir a cualquiera de las dos
+    location = /login {
+        proxy_pass http://users_api_all;
+        proxy_next_upstream error timeout http_502 http_503 http_504 non_idempotent;
+        proxy_next_upstream_tries 2;
         proxy_connect_timeout 2s;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    location / {
+        proxy_pass http://$users_backend;
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+        proxy_next_upstream_tries 2;
+        proxy_connect_timeout 2s;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+
+server {
+    listen 18082;
+    client_max_body_size 2g;
+    proxy_request_buffering off;
+
+    location / {
+        proxy_pass http://streaming_api;
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+        proxy_next_upstream_tries 2;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
