@@ -18,7 +18,7 @@ CSV="$CARPETA/resultados/resumen.csv"
 
 for VUS in $ESCALONES; do
   echo "=== $MODO: $VUS usuarios durante $DURACION ==="
-  docker run --rm -i --user "$(id -u):$(id -g)" --network "${RED:-deploy_default}" -e HOST=nginx \
+  docker run --rm -i --user "$(id -u):$(id -g)" --network "${RED:-deploy_default}" -e HOST="${HOST:-nginx}" \
     -v "$CARPETA:/scripts" \
     -e VUS="$VUS" -e DURACION="$DURACION" \
     grafana/k6 run --quiet \
