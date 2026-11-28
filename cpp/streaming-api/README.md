@@ -73,3 +73,28 @@ a Crow. El límite del archivo se comprueba además sobre los bytes parseados.
 
 La carga identifica al usuario por el `user_id` de la ruta, pero esta tarea no
 implementa autenticación ni autorización real.
+
+## Entrega de MPEG-DASH (DIPT-27)
+
+El endpoint `GET /users/<user_id>/videos/<video_id>/dash/<filename>` sirve
+`manifest.mpd` (`application/dash+xml`) y los segmentos permitidos
+`init-stream<N>.m4s` / `chunk-stream<N>-<N>.m4s` (`video/iso.segment`) desde
+`<STREAMING_STORAGE_ROOT>/<user_id>/<video_id>/dash/`. La raíz debe contener
+artefactos DASH publicados previamente. DIPT-24 solo almacena `source<ext>` y
+no invoca FFmpeg; la publicación de la salida de DIPT-19 en `dash/`, Metadata
+y la integración del reproductor web siguen pendientes.
+
+Los parámetros se validan antes de componer la ruta; el archivo se canonicaliza,
+se comprueba que quede bajo el directorio DASH y que sea regular, y se hace un
+preflight de apertura antes de preparar la respuesta. Crow sirve el archivo
+desde disco mediante su respuesta estática (bloques de 16 KiB, `Content-Length`
+obtenido por Crow) sin almacenar el segmento entero en memoria de aplicación.
+La respuesta cubre el caso de apertura previa; un fallo de lectura posterior
+al inicio de la transferencia puede cortar la conexión y no se puede convertir
+en JSON 500. Este control tampoco elimina carreras TOCTOU frente a cambios
+locales concurrentes del almacenamiento.
+
+Errores controlados: `400 invalid_resource`, `404 resource_not_found` y
+`500 resource_unavailable`, siempre sin rutas físicas. No se implementan
+autenticación, autorización, `HEAD`, `Range` ni transcodificación automática.
+Conocer los identificadores no equivale a tener permiso para reproducir.
