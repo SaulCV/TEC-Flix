@@ -5,7 +5,15 @@
 
 namespace tecflix::streaming {
 
-/** Registra el endpoint HTTP de lectura de recursos MPEG-DASH. */
+/**
+ * @brief Registra el endpoint HTTP GET de lectura de recursos MPEG-DASH.
+ *
+ * Los errores de resolución se traducen a JSON sin rutas físicas. Los archivos
+ * válidos se delegan al envío estático de Crow después del preflight del store.
+ * @tparam Middlewares Middlewares instalados en la aplicación Crow.
+ * @param app Aplicación en la que se registra la ruta.
+ * @param resourceStore Resolutor compartido de recursos publicados.
+ */
 template <typename... Middlewares>
 void registerDashRoute(crow::Crow<Middlewares...>& app,
                        const DashResourceStore& resourceStore) {
@@ -15,6 +23,8 @@ void registerDashRoute(crow::Crow<Middlewares...>& app,
             const DashResourceResult result =
                 resourceStore.resolve(userId, videoId, fileName);
             if (result.status != DashResourceStatus::Ready) {
+                // Mantener mensajes estables para el cliente y no exponer
+                // detalles de rutas ni errores nativos del sistema operativo.
                 int status = 404;
                 const char* error = "resource_not_found";
                 if (result.status == DashResourceStatus::Invalid) {
@@ -32,11 +42,15 @@ void registerDashRoute(crow::Crow<Middlewares...>& app,
             }
 
             crow::response response;
-            // La ruta ya fue validada y canonicalizada bajo el almacenamiento
-            // permitido; la variante unsafe evita que Crow altere una ruta
-            // absoluta válida (por ejemplo, la unidad de Windows).
+            // Crow transmite el archivo desde disco y calcula Content-Length;
+            // usar la ruta canonicalizada evita copiar el segmento entero a la
+            // respuesta. La variante unsafe preserva rutas absolutas de Windows;
+            // solo se usa después de validar y canonicalizar el destino.
             response.set_static_file_info_unsafe(result.path.string());
             if (response.code != 200) {
+                // La ruta pudo dejar de estar disponible después del preflight.
+                // Este fallo aún precede al envío de cabeceras y puede mapearse
+                // a 500; fallos posteriores no pueden cambiar la respuesta.
                 crow::json::wvalue body;
                 body["error"] = "resource_unavailable";
                 crow::response unavailable(500, body.dump());
