@@ -2,8 +2,6 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
-#include <iomanip>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -31,9 +29,13 @@ public:
             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
         };
 
-        std::vector<uint8_t> data(input.begin(), input.end());
-        uint64_t bitLen = static_cast<uint64_t>(data.size()) * 8;
+        // Preasignar tamaño exacto múltiplo de 64 bytes para evitar realocaciones
+        const size_t paddedLen = ((input.size() + 8) / 64 + 1) * 64;
+        std::vector<uint8_t> data;
+        data.reserve(paddedLen);
+        data.insert(data.end(), input.begin(), input.end());
 
+        uint64_t bitLen = static_cast<uint64_t>(input.size()) * 8;
         data.push_back(0x80);
         while (data.size() % 64 != 56) {
             data.push_back(0x00);
@@ -75,11 +77,16 @@ public:
             H[4] += e; H[5] += f; H[6] += g; H[7] += h;
         }
 
-        std::ostringstream oss;
-        for (uint32_t val : H) {
-            oss << std::hex << std::setw(8) << std::setfill('0') << val;
+        // Conversión hexadecimal O(1) sin std::ostringstream
+        static constexpr char hexChars[] = "0123456789abcdef";
+        std::string out(64, '0');
+        for (size_t i = 0; i < 8; ++i) {
+            uint32_t val = H[i];
+            for (int shift = 28, pos = 0; shift >= 0; shift -= 4, ++pos) {
+                out[i * 8 + pos] = hexChars[(val >> shift) & 0xF];
+            }
         }
-        return oss.str();
+        return out;
     }
 
     static std::string hashPassword(const std::string& username, const std::string& password) {

@@ -89,7 +89,7 @@ Video documentToVideo(bsoncxx::document::view doc) {
 MongoVideoRepository::MongoVideoRepository(mongocxx::pool& pool, std::string dbName, std::string collectionName)
     : pool_(pool), dbName_(std::move(dbName)), collectionName_(std::move(collectionName)) {}
 
-//Primer cambio de Performance cuantro indices compuestos
+//Primer cambio de Performance cuatro indices compuestos
 void MongoVideoRepository::ensureIndexes() {
     try {
         auto client = pool_.acquire();
@@ -125,25 +125,63 @@ PaginatedVideos MongoVideoRepository::findCatalog(const CatalogQuery& query) {
                       << open_document << "autor" << query.user << close_document
                       << close_array << finalize);
 
-    long long totalDocs = col.count_documents(filter.view());
-    long long skip = static_cast<long long>(query.page - 1) * query.limit;
+    const long long skip = static_cast<long long>(query.page - 1) * query.limit;
+    const long long limit = static_cast<long long>(query.limit);
 
-    mongocxx::options::find opts;
-    opts.sort(document{} << query.sortBy << query.sortDir << finalize);
-    opts.skip(skip);
-    opts.limit(query.limit);
+    // Pipeline único con $facet: ejecuta conteo total y página ordenada en 1 solo round-trip
+    mongocxx::pipeline pipe;
+    pipe.match(filter.view());
 
-    auto cursor = col.find(filter.view(), opts);
+    auto facetDoc = document{}
+        << "metadata" << open_array
+            << open_document << "$count" << "total" << close_document
+        << close_array
+        << "data" << open_array
+            << open_document << "$sort" << open_document << query.sortBy << query.sortDir << close_document << close_document
+            << open_document << "$skip" << skip << close_document
+            << open_document << "$limit" << limit << close_document
+        << close_array
+        << finalize;
+
+    pipe.facet(facetDoc.view());
 
     PaginatedVideos pageResult;
     pageResult.page = query.page;
     pageResult.limit = query.limit;
-    pageResult.total = totalDocs;
-    pageResult.total_pages = (totalDocs + query.limit - 1) / query.limit;
-
-    for (auto&& doc : cursor) {
-        pageResult.videos.push_back(documentToVideo(doc));
+    pageResult.total = 0;
+    pageResult.total_pages = 0;
+    if (query.limit > 0) {
+        pageResult.videos.reserve(static_cast<size_t>(query.limit)); // Evita realocaciones dinámicas
     }
+
+    auto cursor = col.aggregate(pipe);
+    for (auto&& doc : cursor) {
+        if (doc["metadata"] && doc["metadata"].type() == bsoncxx::type::k_array) {
+            auto metaArr = doc["metadata"].get_array().value;
+            if (!metaArr.empty()) {
+                auto firstMeta = (*metaArr.begin()).get_document().value;
+                if (firstMeta["total"]) {
+                    if (firstMeta["total"].type() == bsoncxx::type::k_int64) {
+                        pageResult.total = firstMeta["total"].get_int64().value;
+                    } else if (firstMeta["total"].type() == bsoncxx::type::k_int32) {
+                        pageResult.total = static_cast<long long>(firstMeta["total"].get_int32().value);
+                    }
+                }
+            }
+        }
+
+        if (doc["data"] && doc["data"].type() == bsoncxx::type::k_array) {
+            for (const auto& item : doc["data"].get_array().value) {
+                if (item.type() == bsoncxx::type::k_document) {
+                    pageResult.videos.push_back(documentToVideo(item.get_document().value));
+                }
+            }
+        }
+    }
+
+    pageResult.total_pages = (query.limit > 0)
+        ? (pageResult.total + query.limit - 1) / query.limit
+        : 0;
     return pageResult;
 }
 
