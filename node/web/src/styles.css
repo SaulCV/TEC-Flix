@@ -53,3 +53,44 @@ h1, h2 { font-family: 'Space Grotesk', sans-serif; }
 .page-button.active { color: white; border-color: #3157d5; background: #3157d5; }
 .page-button:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 720px) { .auth-page { display: block; } .brand-panel { min-height: 220px; padding: 2.5rem 1.5rem; } .brand-panel::after { display: none; } .brand-name { margin-top: 1rem; } .auth-panel { padding: 2.5rem 1.5rem; } .catalog-header { align-items: flex-start; gap: 1rem; } .user-menu { flex-direction: column; align-items: end; gap: .4rem; } .catalog-intro { align-items: start; flex-direction: column; } .sort-control { width: 100%; } .sort-select { width: 100%; } }
+.catalog-controls { display: flex; align-items: end; gap: .65rem; flex-wrap: wrap; }
+.sort-direction-button, .page-size-control select { border: 1px solid #dfe3ef; border-radius: 8px; padding: .7rem .8rem; color: #17213d; background: white; font-weight: 600; }
+.sort-direction-button { min-height: 40px; color: #3157d5; }
+.sort-direction-button:hover, .secondary-button:hover { border-color: #3157d5; background: #f5f7ff; }
+.catalog-summary { display: flex; gap: 1rem; margin: -1rem 0 1.25rem; color: #6b7390; font-size: .82rem; }
+.video-metadata { display: flex; justify-content: space-between; align-items: center; gap: .6rem; color: #7b839b; font-size: .75rem; margin: .8rem 0 .55rem; }
+.access-badge { border-radius: 999px; padding: .2rem .55rem; color: #24744d; background: #e7f6ed; font-weight: 700; text-transform: capitalize; }
+.access-badge.private { color: #8a5a15; background: #fff3d8; }
+.video-tags { display: flex; flex-wrap: wrap; gap: .35rem; padding: 0; margin: 0; list-style: none; }
+.video-tags li { padding: .2rem .5rem; border-radius: 999px; color: #59627c; background: #f0f2f8; font-size: .68rem; }
+.video-actions { display: flex; align-items: center; gap: .8rem; margin-top: 1rem; }
+.secondary-button { border: 1px solid #dfe3ef; border-radius: 8px; padding: .6rem .8rem; color: #3157d5; background: white; font-weight: 700; }
+.danger-text-button { border: 0; padding: .5rem 0; color: #b52e42; background: transparent; font-weight: 700; }
+.danger-text-button:hover { text-decoration: underline; }
+.empty-catalog { padding: 3rem 1rem; color: #6b7390; text-align: center; background: white; border-radius: 14px; }
+.pagination { justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+.page-size-control { display: flex; align-items: center; gap: .65rem; color: #6b7390; font-size: .82rem; font-weight: 600; }
+.page-size-control select { padding: .45rem .65rem; }
+.page-navigation { display: flex; align-items: center; gap: .4rem; }
+.page-button { min-width: 36px; width: auto; padding: 0 .55rem; }
+.page-count { color: #6b7390; font-size: .82rem; }
+.modal-overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 1.25rem; overflow-y: auto; background: rgba(15, 24, 50, .58); }
+.metadata-modal { width: min(100%, 520px); padding: 1.7rem; border: 0; border-radius: 16px; background: white; box-shadow: 0 24px 80px rgba(13, 24, 56, .28); }
+.metadata-modal h2 { margin: .4rem 0 .5rem; font-size: 1.5rem; }
+.modal-description, .confirm-modal > p:not(.eyebrow) { color: #6b7390; line-height: 1.5; }
+.metadata-form { display: grid; gap: .5rem; margin-top: 1.25rem; }
+.metadata-form label { margin-top: .35rem; color: #3d4764; font-size: .85rem; font-weight: 700; }
+.metadata-form label span { color: #7b839b; font-weight: 400; }
+.metadata-form input, .metadata-form select { width: 100%; padding: .75rem .85rem; border: 1px solid #dfe3ef; border-radius: 8px; color: #17213d; background: white; }
+.metadata-form input:focus, .metadata-form select:focus { outline: 2px solid rgba(49, 87, 213, .25); border-color: #3157d5; }
+.modal-actions { display: flex; justify-content: flex-end; gap: .65rem; margin-top: 1rem; }
+.modal-actions .primary-button, .modal-actions .danger-button { margin-top: 0; }
+.danger-button { border: 0; border-radius: 8px; padding: .7rem .9rem; color: white; background: #b52e42; font-weight: 700; }
+.danger-button:hover { background: #922338; }
+@media (max-width: 720px) {
+  .catalog-controls { width: 100%; }
+  .catalog-controls .sort-control { flex: 1; }
+  .sort-direction-button { align-self: end; }
+  .pagination { justify-content: center; }
+  .page-size-control, .page-count { width: 100%; justify-content: center; text-align: center; }
+}
