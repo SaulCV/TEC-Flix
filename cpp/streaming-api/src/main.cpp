@@ -1,6 +1,8 @@
 #include "crow.h"
 #include "http_metrics_middleware.h"
 #include "streaming/AsioQuotaClient.hpp"
+#include "streaming/DashController.hpp"
+#include "streaming/DashResourceStore.hpp"
 #include "streaming/UploadConfig.hpp"
 #include "streaming/UploadController.hpp"
 #include "streaming/UploadService.hpp"
@@ -29,6 +31,7 @@ int main() {
     tecflix::streaming::AsioQuotaClient quotaClient(config.usersApiBaseUrl(),
                                                     config.quotaTimeout());
     tecflix::streaming::VideoStorage storage(config.storageRoot());
+    const tecflix::streaming::DashResourceStore dashResources(config.storageRoot());
     tecflix::streaming::UploadService service(
         quotaClient, storage, config.maxVideoBytes(),
         [&rollbackFailures] { rollbackFailures->Add(1); });
@@ -36,6 +39,7 @@ int main() {
     crow::App<HttpMetricsMiddleware> app;
     app.get_middleware<HttpMetricsMiddleware>().init(meter);
     tecflix::streaming::registerUploadRoute(app, service);
+    tecflix::streaming::registerDashRoute(app, dashResources);
     app.port(config.port()).multithreaded().run();
     return 0;
 }

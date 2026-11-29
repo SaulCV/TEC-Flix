@@ -10,6 +10,7 @@ add_library(streaming-core STATIC
     src/StagingPublisher.cpp
     src/VideoStorage.cpp
     src/UploadService.cpp
+    src/DashResourceStore.cpp
 )
 
 # C++20 en el objetivo de biblioteca (PUBLIC para propagarlo a quien lo enlace).
@@ -138,6 +139,8 @@ if(TECFLIX_BUILD_TESTS)
         tests/AsioQuotaClientTest.cpp
         tests/UploadServiceTest.cpp
         tests/UploadControllerIntegrationTest.cpp
+        tests/DashResourceStoreTest.cpp
+        tests/DashControllerIntegrationTest.cpp
     )
 
     # Hereda C++20 y los encabezados de streaming-core; se enlaza con GTest::gtest

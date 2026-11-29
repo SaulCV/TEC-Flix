@@ -1,19 +1,24 @@
-# Balanceador de Tecflix en 2 máquinas. Las IP vienen del archivo .env
-# (las variables de Nginx como $host no se tocan: solo se reemplazan MACHINE_A_IP y MACHINE_B_IP)
+# Balanceador de Tecflix en 2 máquinas.
+# Cada Nginx llega a las APIs de SU máquina por la red interna de Docker (nombre del servicio)
+# y a las de la otra máquina por la IP de la red. Las direcciones vienen del compose de cada máquina.
+# Solo se reemplazan las variables definidas en el compose; las de Nginx ($host...) no se tocan.
 
 upstream metadata_api {
-    server ${MACHINE_A_IP}:28081 max_fails=1 fail_timeout=10s;
-    server ${MACHINE_B_IP}:28081 max_fails=1 fail_timeout=10s;
+    server ${METADATA_A} max_fails=3 fail_timeout=5s;
+    server ${METADATA_B} max_fails=3 fail_timeout=5s;
+    keepalive 32;
 }
 
 # users-api: lecturas y login a las dos máquinas, escrituras solo al primario (A)
 upstream users_api_all {
-    server ${MACHINE_A_IP}:28080 max_fails=1 fail_timeout=10s;
-    server ${MACHINE_B_IP}:28080 max_fails=1 fail_timeout=10s;
+    server ${USERS_A} max_fails=3 fail_timeout=5s;
+    server ${USERS_B} max_fails=3 fail_timeout=5s;
+    keepalive 32;
 }
 
 upstream users_api_primary {
-    server ${MACHINE_A_IP}:28080;
+    server ${USERS_A};
+    keepalive 32;
 }
 
 map $request_method $users_backend {
@@ -24,8 +29,9 @@ map $request_method $users_backend {
 }
 
 upstream streaming_api {
-    server ${MACHINE_A_IP}:28082 max_fails=1 fail_timeout=10s;
-    server ${MACHINE_B_IP}:28082 max_fails=1 fail_timeout=10s;
+    server ${STREAMING_A} max_fails=3 fail_timeout=5s;
+    server ${STREAMING_B} max_fails=3 fail_timeout=5s;
+    keepalive 32;
 }
 
 server {
@@ -35,6 +41,8 @@ server {
         proxy_next_upstream error timeout http_502 http_503 http_504;
         proxy_next_upstream_tries 2;
         proxy_connect_timeout 2s;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
@@ -54,6 +62,8 @@ server {
         proxy_next_upstream error timeout http_502 http_503 http_504 non_idempotent;
         proxy_next_upstream_tries 2;
         proxy_connect_timeout 2s;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
@@ -63,6 +73,8 @@ server {
         proxy_next_upstream error timeout http_502 http_503 http_504;
         proxy_next_upstream_tries 2;
         proxy_connect_timeout 2s;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
@@ -80,6 +92,8 @@ server {
         proxy_connect_timeout 2s;
         proxy_read_timeout 600s;
         proxy_send_timeout 600s;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
