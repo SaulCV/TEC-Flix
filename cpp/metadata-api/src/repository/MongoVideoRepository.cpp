@@ -206,12 +206,12 @@ std::string MongoVideoRepository::insert(const CreateVideoInput& input) {
     auto now = bsoncxx::types::b_date{std::chrono::system_clock::now()};
     auto docBuilder = document{};
     docBuilder << "titulo" << input.titulo
-               << "autor" << input.autor
-               << "duracion" << input.duracion
-               << "fecha_carga" << now
-               << "tema" << input.tema
-               << "etiquetas" << tagsBuilder
-               << "estado_acceso" << input.estado_acceso;
+           << "autor" << input.autor
+           << "duracion" << static_cast<std::int64_t>(input.duracion)
+           << "fecha_carga" << now
+           << "tema" << input.tema
+           << "etiquetas" << tagsBuilder
+           << "estado_acceso" << input.estado_acceso;
 
     if (input.url_stream.has_value() && !input.url_stream->empty()) {
         docBuilder << "url_stream" << *input.url_stream;
