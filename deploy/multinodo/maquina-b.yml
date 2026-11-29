@@ -56,10 +56,15 @@ services:
   nginx:
     image: nginx:1.28-alpine
     restart: unless-stopped
+    depends_on: [metadata-api, users-api, streaming-api]
     ports: ["18080:18080", "18081:18081", "18082:18082"]
     environment:
-      MACHINE_A_IP: ${MACHINE_A_IP}
-      MACHINE_B_IP: ${MACHINE_B_IP}
+      METADATA_A: ${MACHINE_A_IP}:28081
+      USERS_A: ${MACHINE_A_IP}:28080
+      STREAMING_A: ${MACHINE_A_IP}:28082
+      METADATA_B: metadata-api:18081
+      USERS_B: users-api:18080
+      STREAMING_B: streaming-api:18082
     volumes:
       - ./nginx/tecflix.conf.template:/etc/nginx/templates/default.conf.template:ro
 
