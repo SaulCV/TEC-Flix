@@ -5,13 +5,30 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   build-cpp:
-    name: Compilar servicios C++
+    name: Compilar, probar y medir cobertura C++ (>= 90%)
     runs-on: ubuntu-latest
+
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+
+    env:
+      MONGODB_URI: "mongodb://127.0.0.1:27017"
+      OTEL_SDK_DISABLED: "true"
+
     steps:
       - uses: actions/checkout@v6
+
+      - name: Instalar gcovr y ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcovr ffmpeg
 
       - name: Cache de librerias vcpkg
         uses: actions/cache@v5
@@ -19,14 +36,45 @@ jobs:
           path: ~/.cache/vcpkg/archives
           key: vcpkg-${{ runner.os }}-${{ hashFiles('cpp/vcpkg.json') }}
 
-      - name: Configurar CMake
-        run: cmake -S cpp -B cpp/build -DCMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake
+      - name: Configurar CMake con cobertura
+        run: |
+          cmake -S cpp -B cpp/build \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DENABLE_COVERAGE=ON \
+            -DTECFLIX_BUILD_TESTS=ON \
+            -DCMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake
 
       - name: Compilar
-        run: cmake --build cpp/build
+        run: cmake --build cpp/build --parallel
+
+      - name: Ejecutar pruebas unitarias (CTest)
+        run: ctest --test-dir cpp/build --output-on-failure --verbose
+
+      - name: Verificar cobertura minima del 90% en C++
+        run: |
+          gcovr -r cpp cpp/build \
+            --filter "cpp/(common|users-api|metadata-api|streaming-api)/(src|include)/" \
+            --exclude ".*tests.*" \
+            --print-summary \
+            --fail-under-line 90
+
+      - name: Empaquetar ejecutables Linux
+        run: |
+          mkdir -p dist-linux/bin
+          find cpp/build -maxdepth 3 -type f -executable \
+            \( -name "users-api" -o -name "metadata-api" -o -name "streaming-api" \) \
+            -exec cp {} dist-linux/bin/ \;
+          cp -r deploy observability README.md dist-linux/ 2>/dev/null || true
+
+      - name: Subir ejecutables Linux
+        uses: actions/upload-artifact@v7
+        with:
+          name: ejecutables-linux
+          path: dist-linux/
+          if-no-files-found: error
 
   build-node:
-    name: Build aplicacion web
+    name: Build y cobertura aplicacion web (>= 90%)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -41,8 +89,89 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
+      - name: Ejecutar pruebas unitarias con cobertura (>= 90%)
+        run: npm test -- --coverage --coverage.thresholds.lines=90
+
+
       - name: Build
         run: npm run build
+
+      - name: Subir paquete compilado de la web
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-web-dist
+          path: node/web/dist/
+          if-no-files-found: error
+
+  package-windows:
+    name: Empaquetar ejecutables Windows (.exe + DLLs)
+    runs-on: windows-latest
+    needs: [build-cpp, build-node]
+
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Configurar MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-ffmpeg
+
+      - name: Cache de librerias vcpkg (Windows)
+        uses: actions/cache@v5
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: vcpkg-Windows-${{ hashFiles('cpp/vcpkg.json') }}
+
+      - name: Configurar y compilar C++ (Release)
+        run: |
+          VCPKG_UNIX=$(cygpath -u "$VCPKG_INSTALLATION_ROOT")
+          cmake -S cpp -B cpp/build-win -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTECFLIX_BUILD_TESTS=OFF \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_UNIX/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET=x64-mingw-dynamic
+          cmake --build cpp/build-win --parallel
+
+      - name: Empaquetar .exe junto con DLLs y FFmpeg
+        run: |
+          mkdir -p dist-windows/bin
+
+          # 1. Copiar los tres ejecutables principales
+          find cpp/build-win -type f \
+            \( -name "users-api.exe" -o -name "metadata-api.exe" -o -name "streaming-api.exe" \) \
+            -exec cp {} dist-windows/bin/ \;
+
+          # 2. Copiar libcommon.dll y todas las DLLs generadas por vcpkg
+          find cpp/build-win -type f -name "*.dll" -exec cp -u {} dist-windows/bin/ \;
+
+          # 3. Copiar automaticamente las DLLs de UCRT64 requeridas por los .exe
+          for exe in dist-windows/bin/*.exe; do
+            ldd "$exe" | grep -i "/ucrt64/bin/" | awk '{print $3}' | xargs -r -I{} cp -u "{}" dist-windows/bin/
+          done
+
+          # 4. Incluir ffmpeg.exe y sus DLLs para que streaming-api transcodifique sin instalar nada
+          cp /ucrt64/bin/ffmpeg.exe dist-windows/bin/
+          ldd /ucrt64/bin/ffmpeg.exe | grep -i "/ucrt64/bin/" | awk '{print $3}' | xargs -r -I{} cp -u "{}" dist-windows/bin/
+
+          cp -r deploy observability README.md dist-windows/ 2>/dev/null || true
+
+      - name: Subir ejecutables Windows
+        uses: actions/upload-artifact@v7
+        with:
+          name: ejecutables-windows
+          path: dist-windows/
+          if-no-files-found: error
 
   validate-observability:
     name: Validar configuracion de observabilidad
