@@ -25,12 +25,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Habilitar swap de 4 GB para evitar OOM
+      - name: Habilitar swap adicional de 4 GB para evitar OOM
         run: |
-          sudo fallocate -l 4G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          sudo fallocate -l 4G /mnt/swapfile_ci
+          sudo chmod 600 /mnt/swapfile_ci
+          sudo mkswap /mnt/swapfile_ci
+          sudo swapon /mnt/swapfile_ci
 
       - name: Instalar ninja, gcovr y ffmpeg
         run: |
