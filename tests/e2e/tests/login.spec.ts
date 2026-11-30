@@ -11,19 +11,20 @@ test.describe('Inicio de sesión', () => {
   });
 
   test('con la cuenta demo entra al catálogo', async ({ page }) => {
-    await iniciarSesion(page, CUENTA_DEMO.email, CUENTA_DEMO.password);
+    await iniciarSesion(page, CUENTA_DEMO.username, CUENTA_DEMO.password);
     await expect(page.locator('.catalog-page')).toBeVisible();
-    await expect(page.locator('.user-menu')).toContainText('Hola, Usuario demo');
+    await expect(page.locator('.user-menu')).toContainText(`Hola, ${CUENTA_DEMO.username}`);
   });
 
-  test('el correo no distingue mayúsculas de minúsculas', async ({ page }) => {
-    await iniciarSesion(page, CUENTA_DEMO.email.toUpperCase(), CUENTA_DEMO.password);
-    await expect(page.locator('.catalog-page')).toBeVisible();
+  test('un usuario incorrecto muestra un error y no entra', async ({ page }) => {
+    await iniciarSesion(page, `${CUENTA_DEMO.username}-incorrecto`, CUENTA_DEMO.password);
+    await expect(page.locator('.form-error')).toHaveText('El nombre de usuario o la contraseña no son correctos.');
+    await expect(page.locator('.catalog-page')).toBeHidden();
   });
 
   test('con contraseña incorrecta muestra un error y no entra', async ({ page }) => {
-    await iniciarSesion(page, CUENTA_DEMO.email, 'contrasena-incorrecta');
-    await expect(page.locator('.form-error')).toHaveText('El correo o la contraseña no son correctos.');
+    await iniciarSesion(page, CUENTA_DEMO.username, 'contrasena-incorrecta');
+    await expect(page.locator('.form-error')).toHaveText('El nombre de usuario o la contraseña no son correctos.');
     await expect(page.locator('.catalog-page')).toBeHidden();
   });
 
@@ -32,10 +33,10 @@ test.describe('Inicio de sesión', () => {
     await page.locator('.login-submit').click();
 
     // El navegador bloquea el envío porque los campos son obligatorios (atributo required)
-    const correoVacio = await page.locator('.login-email').evaluate(
+    const usuarioVacio = await page.locator('.login-email').evaluate(
       (campo: HTMLInputElement) => campo.validity.valueMissing,
     );
-    expect(correoVacio).toBe(true);
+    expect(usuarioVacio).toBe(true);
     await expect(page.locator('.catalog-page')).toBeHidden();
   });
 });
