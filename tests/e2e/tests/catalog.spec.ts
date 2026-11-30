@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { iniciarSesionDemo } from './helpers/auth';
+import { CUENTA_DEMO, iniciarSesionDemo } from './helpers/auth';
 
 const TOTAL_VIDEOS = 20;
 
@@ -75,6 +75,23 @@ test.describe('Catálogo de videos', () => {
     await expect(page.locator('.pagination .page-button.active')).toHaveText('2');
     await expect(page.locator('.video-card')).toHaveCount(10);
     await expect(page.locator('.video-title').first()).toHaveText('Paisajes de Costa Rica');
+  });
+
+  test('envía usuario, página y límite a la API al paginar', async ({ page }) => {
+    const catalogRequests: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/videos') catalogRequests.push(request.url());
+    });
+
+    await iniciarSesionDemo(page);
+    await page.getByRole('combobox', { name: 'Videos por página' }).selectOption('10');
+    await page.getByRole('button', { name: 'Página siguiente' }).click();
+    await expect(page.locator('.pagination .page-button.active')).toHaveText('2');
+
+    const lastRequest = new URL(catalogRequests[catalogRequests.length - 1]);
+    expect(lastRequest.searchParams.get('user')).toBe(CUENTA_DEMO.username);
+    expect(lastRequest.searchParams.get('page')).toBe('2');
+    expect(lastRequest.searchParams.get('limit')).toBe('10');
   });
 
   test('edita metadata de un video propio', async ({ page }) => {
