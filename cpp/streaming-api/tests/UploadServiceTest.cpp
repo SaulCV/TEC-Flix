@@ -91,6 +91,29 @@ std::vector<std::filesystem::path> entries(const std::filesystem::path& path) {
 
 constexpr char kVideoId[] = "123e4567-e89b-42d3-a456-426614174000";
 
+class StubDeleteQuotaClient final : public IQuotaClient {
+public:
+    QuotaReservationStatus nextStatus{QuotaReservationStatus::Applied};
+    std::vector<std::pair<std::string, std::int64_t>> calls;
+
+    QuotaReservation reserve(const std::string& userId, std::int64_t deltaBytes) override {
+        calls.emplace_back(userId, deltaBytes);
+        QuotaReservation reservation;
+        reservation.status = nextStatus;
+        return reservation;
+    }
+};
+
+class FailingProcessRunner final : public IProcessRunner {
+public:
+    ProcessResult run(const ProcessRequest&) const override {
+        ProcessResult result;
+        result.exitCode = 1;
+        result.stderrOutput = "simulated ffmpeg failure";
+        return result;
+    }
+};
+
 } // namespace
 
 TEST(UploadServiceTest, ValidatesBeforeReservingAndStoresExactBytes) {
@@ -279,23 +302,6 @@ TEST(UploadServiceTest, PreservesExistingVideoWhenConflictRollbackIsConfirmed) {
     EXPECT_EQ(entries(storage.userDirectory("alice")).size(), 1U);
 }
 
-    namespace {
-
-    class StubDeleteQuotaClient final : public IQuotaClient {
-    public:
-        QuotaReservationStatus nextStatus{QuotaReservationStatus::Applied};
-        std::vector<std::pair<std::string, std::int64_t>> calls;
-
-        QuotaReservation reserve(const std::string& userId, std::int64_t deltaBytes) override {
-            calls.emplace_back(userId, deltaBytes);
-            QuotaReservation reservation;
-            reservation.status = nextStatus;
-            return reservation;
-        }
-    };
-
-} // namespace
-
 TEST(UploadServiceDeleteTest, DeletesStoredVideoAndReleasesQuotaInUsersApi) {
     const std::filesystem::path root =
         std::filesystem::temp_directory_path() / "tecflix_service_delete_ok";
@@ -369,22 +375,6 @@ TEST(UploadServiceDeleteTest, ReturnsNotFoundAndBadRequestForMissingOrInvalidIds
     std::filesystem::remove_all(root);
 }
 
-    namespace {
-
-class FailingTranscoder final : public FFmpegTranscoder {
-public:
-    TranscodeResult transcode(const std::filesystem::path&,
-                              const std::filesystem::path&,
-                              const TranscodeConfig&) const override {
-        TranscodeResult failed;
-        failed.status = TranscodeStatus::Failed;
-        failed.error = "simulated ffmpeg failure";
-        return failed;
-    }
-};
-
-} // namespace
-
 TEST(UploadServiceTranscodeTest, RollsBackStorageAndQuotaWhenTranscodingFails) {
     const std::filesystem::path root =
         std::filesystem::temp_directory_path() / "tecflix_service_transcode_fail";
@@ -392,7 +382,8 @@ TEST(UploadServiceTranscodeTest, RollsBackStorageAndQuotaWhenTranscodingFails) {
 
     StubDeleteQuotaClient quotaClient;
     VideoStorage storage(root);
-    FailingTranscoder failingTranscoder;
+    FailingProcessRunner failingRunner;
+    FFmpegTranscoder failingTranscoder(failingRunner);
     UploadService service(quotaClient, storage, 1024 * 1024, {}, &failingTranscoder);
 
     UploadRequest req;
