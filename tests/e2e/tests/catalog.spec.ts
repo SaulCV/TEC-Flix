@@ -74,4 +74,92 @@ test.describe('Catálogo de videos', () => {
 
   test('permite cambiar de página y elegir el tamaño de página', async ({ page }) => {
     await expect(page.locator('.pagination .page-button.active')).toHaveText('1');
-    await expect(page.getByRole('button', { name
+    await expect(page.getByRole('button', { name: 'Página siguiente' })).toBeDisabled();
+
+    await page.getByRole('combobox', { name: 'Videos por página' }).selectOption('10');
+    await expect(page.locator('.video-card')).toHaveCount(10);
+    await expect(page.getByRole('button', { name: 'Página siguiente' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Página siguiente' }).click();
+
+    await expect(page.locator('.pagination .page-button.active')).toHaveText('2');
+    await expect(page.locator('.video-card')).toHaveCount(10);
+    await expect(page.locator('.video-title').first()).toHaveText('Paisajes de Costa Rica');
+  });
+
+  test('muestra error en el reproductor cuando falta url_stream', async ({ page }) => {
+    const video = page.locator('.video-card').filter({ hasText: 'Cocina rápida para estudiantes' });
+    await video.getByRole('button', { name: 'Reproducir Cocina rápida para estudiantes' }).click();
+
+    const player = page.getByRole('dialog', { name: 'Cocina rápida para estudiantes' });
+    await expect(player).toBeVisible();
+    await expect(player.locator('video')).toHaveAttribute('controls', '');
+    await expect(player.getByText('Fuente: API de Streaming')).toBeVisible();
+    await expect(player.getByRole('alert')).toHaveText(
+        'Este video no tiene una URL de transmisión configurada.',
+    );
+    await player.getByRole('button', { name: 'Cerrar reproductor' }).click();
+    await expect(player).toHaveCount(0);
+  });
+
+  test('carga el manifiesto desde url_stream en el reproductor', async ({ page }) => {
+    const streamUrl = 'https://streams.example.test/video-01/manifest.mpd';
+    await page.route(streamUrl, (route) => route.abort());
+    const streamRequest = page.waitForRequest((request) => request.url() === streamUrl);
+    const video = page.locator('.video-card').filter({ hasText: 'Atajos de Git para proyectos' });
+    await video.getByRole('button', { name: 'Reproducir Atajos de Git para proyectos' }).click();
+
+    const player = page.getByRole('dialog', { name: 'Atajos de Git para proyectos' });
+    await expect(player).toBeVisible();
+    expect((await streamRequest).url()).toBe(streamUrl);
+    await expect(player.getByText('Fuente: API de Streaming')).toBeVisible();
+  });
+
+  test('envía usuario, página y límite a la API al paginar', async ({ page }) => {
+    const catalogRequests: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/videos') catalogRequests.push(request.url());
+    });
+
+    await page.getByRole('combobox', { name: 'Videos por página' }).selectOption('10');
+    await page.getByRole('button', { name: 'Página siguiente' }).click();
+    await expect(page.locator('.pagination .page-button.active')).toHaveText('2');
+
+    const lastRequest = new URL(catalogRequests[catalogRequests.length - 1]);
+    expect(lastRequest.searchParams.get('user')).toBe(CUENTA_DEMO.username);
+    expect(lastRequest.searchParams.get('page')).toBe('2');
+    expect(lastRequest.searchParams.get('limit')).toBe('10');
+  });
+
+  test('edita metadata de un video propio', async ({ page }) => {
+    const video = page.locator('.video-card').filter({ hasText: 'Atajos de Git para proyectos' });
+    await video.getByRole('button', { name: 'Editar Atajos de Git para proyectos' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Editar video' });
+    await dialog.getByLabel('Título').fill('Atajos de Git actualizados');
+    await dialog.getByLabel('Tema').fill('Productividad');
+    await dialog.getByLabel('Visibilidad').selectOption('privado');
+    await dialog.getByLabel(/Etiquetas/).fill('git, productividad');
+    await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
+
+    const updatedVideo = page.locator('.video-card').filter({ hasText: 'Atajos de Git actualizados' });
+    await expect(updatedVideo.locator('.video-category')).toHaveText('Productividad');
+    await expect(updatedVideo.locator('.access-badge')).toHaveText('privado');
+    await expect(updatedVideo.locator('.video-tags')).toContainText('productividad');
+  });
+
+  test('requiere confirmar la eliminación de un video propio', async ({ page }) => {
+    const video = page.locator('.video-card').filter({ hasText: 'Notas sobre estructura de datos' });
+    await video.getByRole('button', { name: 'Eliminar Notas sobre estructura de datos' }).click();
+
+    const dialog = page.getByRole('dialog', { name: '¿Eliminar este video?' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(video).toBeVisible();
+
+    await video.getByRole('button', { name: 'Eliminar Notas sobre estructura de datos' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirmar eliminación' }).click();
+
+    await expect(page.locator('.video-card')).toHaveCount(TOTAL_VIDEOS - 1);
+    await expect(page.getByText('Notas sobre estructura de datos')).toHaveCount(0);
+  });
+});
