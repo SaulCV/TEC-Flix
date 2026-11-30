@@ -255,4 +255,74 @@ StoreResult VideoStorage::store(std::string_view userId, std::string_view extens
     return store(userId, m_idGenerator(), extension, content);
 }
 
+RemoveResult VideoStorage::remove(std::string_view userId,
+                                  std::string_view videoId) const {
+    RemoveResult result;
+
+    // Defensa en profundidad contra path traversal antes de tocar disco.
+    if (!UploadValidator::isValidUserId(userId) ||
+        !UploadValidator::isValidUserId(videoId)) {
+        result.status = RemoveStatus::Failure;
+        result.message =
+            "Rejected unsafe path component (user_id or video_id): the removal "
+            "was aborted before touching the file system.";
+        return result;
+    }
+
+    const std::filesystem::path targetDirectory = videoDirectory(userId, videoId);
+    std::error_code ec;
+    const bool exists = std::filesystem::exists(targetDirectory, ec);
+    if (ec) {
+        result.status = RemoveStatus::Failure;
+        result.message = "Cannot inspect the video directory: " + ec.message();
+        return result;
+    }
+    if (!exists) {
+        result.status = RemoveStatus::NotFound;
+        result.message = "Video directory does not exist: " + targetDirectory.string();
+        return result;
+    }
+
+    const bool isDirectory = std::filesystem::is_directory(targetDirectory, ec);
+    if (ec || !isDirectory) {
+        result.status = RemoveStatus::Failure;
+        result.message =
+            "Target video path is not a directory: " + targetDirectory.string();
+        return result;
+    }
+
+    // Localiza el archivo original source.<ext> para conocer exactamente los
+    // bytes reservados en users-api al momento de la carga.
+    for (const auto& entry : std::filesystem::directory_iterator(targetDirectory, ec)) {
+        if (ec) {
+            break;
+        }
+        std::error_code entryError;
+        if (entry.is_regular_file(entryError) && !entryError) {
+            const std::string filename = entry.path().filename().string();
+            if (filename.rfind("source.", 0) == 0) {
+                const std::uintmax_t size = entry.file_size(entryError);
+                if (!entryError) {
+                    result.freedBytes = static_cast<std::uint64_t>(size);
+                }
+                break;
+            }
+        }
+    }
+
+    std::filesystem::remove_all(targetDirectory, ec);
+    if (ec) {
+        result.status = RemoveStatus::Failure;
+        result.message = "Cannot remove the video directory: " + ec.message();
+        return result;
+    }
+
+    // Limpia el directorio del usuario únicamente si quedó completamente vacío.
+    std::error_code ignored;
+    std::filesystem::remove(userDirectory(userId), ignored);
+
+    result.status = RemoveStatus::Removed;
+    return result;
+}
+
 } // namespace tecflix::streaming

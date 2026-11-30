@@ -50,6 +50,18 @@ struct UploadResult {
 };
 
 /**
+ * @brief Resultado de eliminar un video del almacenamiento y liberar su cuota.
+ */
+struct DeleteResult {
+    int httpStatus{500};          ///< Código HTTP final (200 en éxito).
+    std::string error;            ///< Nombre JSON del error; vacío en éxito.
+    std::string userId;           ///< Identificador del usuario propietario.
+    std::string videoId;          ///< Identificador del video eliminado.
+    std::uint64_t freedBytes{0};  ///< Bytes liberados del archivo fuente.
+    bool quotaReleased{false};    ///< true si users-api confirmó la liberación.
+};
+
+/**
  * @brief Coordina validación, reserva de cuota, publicación y transcodificación DASH.
  *
  * La reserva atómica de users-api precede cualquier escritura. Un resultado
@@ -92,6 +104,19 @@ public:
      * @return Estado HTTP, datos de éxito o error y confirmación de rollback.
      */
     [[nodiscard]] UploadResult upload(const UploadRequest& request) const;
+
+    /**
+     * @brief Elimina los archivos del video y libera los bytes reservados en users-api.
+     *
+     * Valida userId y videoId, retira <root>/<user_id>/<video_id> del disco y
+     * envía una compensación negativa por el tamaño del archivo fuente.
+     *
+     * @param userId Identificador del usuario propietario.
+     * @param videoId Identificador UUIDv4 del video.
+     * @return Estado HTTP (200, 400, 404 o 500), bytes liberados y confirmación de cuota.
+     */
+    [[nodiscard]] DeleteResult deleteVideo(std::string_view userId,
+                                           std::string_view videoId) const;
 
 private:
     /**

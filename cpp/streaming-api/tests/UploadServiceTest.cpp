@@ -278,4 +278,94 @@ TEST(UploadServiceTest, PreservesExistingVideoWhenConflictRollbackIsConfirmed) {
     EXPECT_EQ(entries(storage.userDirectory("alice")).size(), 1U);
 }
 
+    namespace {
+
+class StubDeleteQuotaClient final : public IQuotaClient {
+public:
+    QuotaReservationStatus nextStatus{QuotaReservationStatus::Applied};
+    std::vector<std::pair<std::string, std::int64_t>> calls;
+
+    QuotaReservation reserve(std::string_view userId, std::int64_t deltaBytes) override {
+        calls.emplace_back(std::string(userId), deltaBytes);
+        QuotaReservation reservation;
+        reservation.status = nextStatus;
+        return reservation;
+    }
+};
+
+} // namespace
+
+TEST(UploadServiceDeleteTest, DeletesStoredVideoAndReleasesQuotaInUsersApi) {
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / "tecflix_service_delete_ok";
+    std::filesystem::remove_all(root);
+
+    StubDeleteQuotaClient quotaClient;
+    VideoStorage storage(root);
+    UploadService service(quotaClient, storage, 1024 * 1024);
+
+    const StoreResult stored = storage.store("kevin", ".mp4", "abcdefghijkl");
+    ASSERT_TRUE(stored.isSuccess());
+
+    const DeleteResult deleted = service.deleteVideo("kevin", stored.videoId);
+    EXPECT_EQ(deleted.httpStatus, 200);
+    EXPECT_EQ(deleted.freedBytes, 12U);
+    EXPECT_TRUE(deleted.quotaReleased);
+    ASSERT_EQ(quotaClient.calls.size(), 1U);
+    EXPECT_EQ(quotaClient.calls[0].first, "kevin");
+    EXPECT_EQ(quotaClient.calls[0].second, -12);
+
+    std::filesystem::remove_all(root);
+}
+
+TEST(UploadServiceDeleteTest, KeepsSuccessWhenQuotaCompensationIsUnconfirmed) {
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / "tecflix_service_delete_unconfirmed";
+    std::filesystem::remove_all(root);
+
+    StubDeleteQuotaClient quotaClient;
+    quotaClient.nextStatus = QuotaReservationStatus::ConnectionFailed;
+    bool rollbackReported = false;
+
+    VideoStorage storage(root);
+    UploadService service(quotaClient, storage, 1024 * 1024,
+                          [&rollbackReported] { rollbackReported = true; });
+
+    const StoreResult stored = storage.store("kevin", ".mp4", "12345");
+    ASSERT_TRUE(stored.isSuccess());
+
+    const DeleteResult deleted = service.deleteVideo("kevin", stored.videoId);
+    EXPECT_EQ(deleted.httpStatus, 200);
+    EXPECT_EQ(deleted.freedBytes, 5U);
+    EXPECT_FALSE(deleted.quotaReleased);
+    EXPECT_TRUE(rollbackReported);
+
+    std::filesystem::remove_all(root);
+}
+
+TEST(UploadServiceDeleteTest, ReturnsNotFoundAndBadRequestForMissingOrInvalidIds) {
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / "tecflix_service_delete_errors";
+    std::filesystem::remove_all(root);
+
+    StubDeleteQuotaClient quotaClient;
+    VideoStorage storage(root);
+    UploadService service(quotaClient, storage, 1024 * 1024);
+
+    const DeleteResult notFound =
+        service.deleteVideo("kevin", "22222222-2222-4222-8222-222222222222");
+    EXPECT_EQ(notFound.httpStatus, 404);
+    EXPECT_EQ(notFound.error, "video_not_found");
+    EXPECT_TRUE(quotaClient.calls.empty());
+
+    const DeleteResult badUser = service.deleteVideo("bad/user", "valid-id");
+    EXPECT_EQ(badUser.httpStatus, 400);
+
+    const DeleteResult badVideo = service.deleteVideo("kevin", "bad/video");
+    EXPECT_EQ(badVideo.httpStatus, 400);
+    EXPECT_EQ(badVideo.error, "invalid_video_id");
+
+    std::filesystem::remove_all(root);
+}
+
 } // namespace tecflix::streaming

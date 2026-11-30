@@ -107,6 +107,7 @@ describe('Catalog', () => {
 
   it('permite editar metadata y eliminar un video propio', async () => {
     vi.spyOn(api, 'updateVideoMetadata').mockResolvedValueOnce(undefined);
+    vi.spyOn(api, 'deleteVideoStream').mockResolvedValue(undefined);
     vi.spyOn(api, 'deleteVideoMetadata')
       .mockRejectedValueOnce(new Error('No se pudo borrar'))
       .mockResolvedValueOnce(undefined);
@@ -127,7 +128,7 @@ describe('Catalog', () => {
     fireEvent.change(within(editDialog).getByLabelText('Tema'), { target: { value: 'Arquitectura' } });
     fireEvent.submit(editForm);
 
-   await waitFor(() => {
+    await waitFor(() => {
       expect(api.updateVideoMetadata).toHaveBeenCalledWith(
         expect.objectContaining({
           id: 'vid-1',
@@ -140,11 +141,11 @@ describe('Catalog', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Eliminar Borrador Privado' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Eliminar Microservicios C++20' })).toBeTruthy();
     });
 
-    // Eliminar video (primero falla, luego confirma con éxito)
-    fireEvent.click(screen.getByRole('button', { name: 'Eliminar Borrador Privado' }));
+    // Eliminar video con url_stream: libera stream, metadata y refresca cuota
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar Microservicios C++20' }));
     const deleteDialog = screen.getByRole('dialog');
     fireEvent.click(within(deleteDialog).getByRole('button', { name: 'Confirmar eliminación' }));
 
@@ -154,7 +155,9 @@ describe('Catalog', () => {
 
     fireEvent.click(within(deleteDialog).getByRole('button', { name: 'Confirmar eliminación' }));
     await waitFor(() => {
-      expect(api.deleteVideoMetadata).toHaveBeenCalledWith('vid-2');
+      expect(api.deleteVideoStream).toHaveBeenCalledWith('kevin', 'vid-1');
+      expect(api.deleteVideoMetadata).toHaveBeenCalledWith('vid-1');
+      expect(api.getStorageQuota).toHaveBeenCalledTimes(2);
     });
   });
 

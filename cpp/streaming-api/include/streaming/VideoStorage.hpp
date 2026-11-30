@@ -2,6 +2,7 @@
 
 #include "streaming/StagingPublisher.hpp"
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -41,6 +42,29 @@ struct StoreResult {
     /// true solo cuando el archivo quedó publicado (Stored).
     [[nodiscard]] bool isSuccess() const noexcept {
         return status == StorageStatus::Stored;
+    }
+};
+
+/**
+ * @brief Desenlace de la eliminación de un video almacenado.
+ */
+enum class RemoveStatus {
+    Removed,  ///< Directorio del video eliminado del almacenamiento.
+    NotFound, ///< El directorio del video no existía (→ 404).
+    Failure,  ///< Identificador inválido o error de E/S al eliminar (→ 500).
+};
+
+/**
+ * @brief Resultado de eliminar el directorio de un video publicado.
+ */
+struct RemoveResult {
+    RemoveStatus status{RemoveStatus::Failure}; ///< Desenlace clasificado.
+    std::uint64_t freedBytes{0};                ///< Tamaño en bytes del archivo source.<ext>.
+    std::string message;                        ///< Detalle diagnóstico del fallo.
+
+    /// true solo cuando el directorio del video fue eliminado.
+    [[nodiscard]] bool isSuccess() const noexcept {
+        return status == RemoveStatus::Removed;
     }
 };
 
@@ -147,6 +171,20 @@ public:
      */
     StoreResult store(std::string_view userId, std::string_view extension,
                       std::string_view content) const;
+
+    /**
+     * @brief Elimina el directorio de un video publicado y reporta los bytes liberados.
+     *
+     * Inspecciona el archivo source<ext> dentro de <root>/<user_id>/<video_id>
+     * antes de eliminar el directorio completo (incluidos los segmentos DASH),
+     * de modo que la cuota liberada coincida exactamente con los bytes
+     * reservados durante la carga.
+     *
+     * @param userId Identificador del usuario propietario.
+     * @param videoId Identificador del video a eliminar.
+     * @return Resultado con estado Removed, NotFound o Failure y bytes liberados.
+     */
+    RemoveResult remove(std::string_view userId, std::string_view videoId) const;
 
     /**
      * @brief Devuelve la raíz del almacenamiento.

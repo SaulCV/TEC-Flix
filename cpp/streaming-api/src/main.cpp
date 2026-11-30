@@ -47,9 +47,9 @@ int main() {
     // Habilita peticiones cross-origin y preflight OPTIONS desde el frontend.
     auto& cors = app.get_middleware<crow::CORSHandler>();
     cors.global()
-        .origin("*")
-        .methods(crow::HTTPMethod::GET, crow::HTTPMethod::POST,
-                 crow::HTTPMethod::OPTIONS);
+           .origin("*")
+           .methods(crow::HTTPMethod::GET, crow::HTTPMethod::POST,
+                    crow::HTTPMethod::Delete, crow::HTTPMethod::OPTIONS);
 
     app.get_middleware<HttpMetricsMiddleware>().init(meter);
     tecflix::streaming::registerUploadRoute(app, service);

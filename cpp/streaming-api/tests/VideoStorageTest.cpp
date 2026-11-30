@@ -122,5 +122,50 @@ TEST(VideoStorageTest, RejectsUnsafePathComponentsBeforeCreatingFiles) {
               StorageStatus::Failure);
     EXPECT_FALSE(std::filesystem::exists(temporary.path() / "alice"));
 }
+    TEST(VideoStorageRemoveTest, RemovesPublishedVideoDirectoryAndReportsFreedBytes) {
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / "tecflix_storage_remove_ok";
+    std::filesystem::remove_all(root);
+
+    VideoStorage storage(root);
+    const StoreResult stored = storage.store("kevin", ".mp4", "1234567890");
+    ASSERT_TRUE(stored.isSuccess());
+
+    // Simula subdirectorio DASH generado tras la subida
+    std::filesystem::create_directories(stored.directory / "dash");
+
+    const RemoveResult removed = storage.remove("kevin", stored.videoId);
+    EXPECT_TRUE(removed.isSuccess());
+    EXPECT_EQ(removed.status, RemoveStatus::Removed);
+    EXPECT_EQ(removed.freedBytes, 10U);
+    EXPECT_FALSE(std::filesystem::exists(stored.directory));
+    EXPECT_FALSE(std::filesystem::exists(storage.userDirectory("kevin")));
+
+    std::filesystem::remove_all(root);
+}
+
+    TEST(VideoStorageRemoveTest, ReturnsNotFoundWhenVideoDirectoryDoesNotExist) {
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / "tecflix_storage_remove_missing";
+    std::filesystem::remove_all(root);
+
+    VideoStorage storage(root);
+    const RemoveResult removed =
+        storage.remove("kevin", "11111111-1111-4111-8111-111111111111");
+    EXPECT_FALSE(removed.isSuccess());
+    EXPECT_EQ(removed.status, RemoveStatus::NotFound);
+    EXPECT_EQ(removed.freedBytes, 0U);
+
+    std::filesystem::remove_all(root);
+}
+
+    TEST(VideoStorageRemoveTest, RejectsInvalidUserOrVideoIdentifiers) {
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / "tecflix_storage_remove_invalid";
+    VideoStorage storage(root);
+
+    EXPECT_EQ(storage.remove("../escape", "valid-id").status, RemoveStatus::Failure);
+    EXPECT_EQ(storage.remove("kevin", "../escape").status, RemoveStatus::Failure);
+}
 
 } // namespace tecflix::streaming

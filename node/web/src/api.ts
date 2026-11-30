@@ -219,3 +219,16 @@ export async function deleteVideoMetadata(videoId: string): Promise<void> {
     { method: 'DELETE' },
   );
 }
+
+export function extractVideoIdFromStreamUrl(urlStream?: string): string | null {
+  if (!urlStream) return null;
+  const match = urlStream.match(/\/users\/[^/]+\/videos\/([^/]+)\/dash\/manifest\.mpd$/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+export async function deleteVideoStream(userId: string, videoId: string): Promise<void> {
+  await requestJson<JsonRecord>(
+    `${STREAMING_API_URL}/users/${encodeURIComponent(userId)}/videos/${encodeURIComponent(videoId)}`,
+    { method: 'DELETE' },
+  );
+}

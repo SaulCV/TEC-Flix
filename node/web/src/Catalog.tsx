@@ -7,6 +7,8 @@ import {
   getVideos,
   uploadVideo,
   updateVideoMetadata,
+  extractVideoIdFromStreamUrl,
+  deleteVideoStream,
   type AuthenticatedUser,
   type StorageQuota,
   type VideoMetadata,
@@ -113,21 +115,26 @@ function Catalog({ user, onLogout }: CatalogProps) {
     }
   }
 
-  async function deleteVideo() {
-    if (!deletingVideo) return;
+async function deleteVideo() {
+  if (!deletingVideo) return;
 
-    setMutating(true);
-    setDeleteError('');
-    try {
-      await deleteVideoMetadata(deletingVideo.id);
-      setDeletingVideo(null);
-      setRefreshVersion((version) => version + 1);
-    } catch (requestError) {
-      setDeleteError(requestError instanceof Error ? requestError.message : 'No se pudo eliminar el video.');
-    } finally {
-      setMutating(false);
+  setMutating(true);
+  setDeleteError('');
+  try {
+    const streamVideoId = extractVideoIdFromStreamUrl(deletingVideo.url_stream);
+    if (streamVideoId) {
+      await deleteVideoStream(user.username, streamVideoId);
     }
+    await deleteVideoMetadata(deletingVideo.id);
+    setDeletingVideo(null);
+    setRefreshVersion((version) => version + 1);
+    setQuotaRefreshVersion((version) => version + 1);
+  } catch (requestError) {
+    setDeleteError(requestError instanceof Error ? requestError.message : 'No se pudo eliminar el video.');
+  } finally {
+    setMutating(false);
   }
+}
 
   return (
     <main className="catalog-page">

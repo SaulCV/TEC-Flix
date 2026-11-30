@@ -167,4 +167,56 @@ UploadResult UploadService::upload(const UploadRequest& request) const {
     return result;
 }
 
+
+    DeleteResult UploadService::deleteVideo(std::string_view userId,
+                                            std::string_view videoId) const {
+    DeleteResult result;
+    result.userId = std::string(userId);
+    result.videoId = std::string(videoId);
+
+    const UploadError userError = m_validator.checkUserId(userId);
+    if (userError != UploadError::None) {
+        result.httpStatus = UploadValidator::httpStatusFor(userError);
+        result.error = UploadValidator::errorNameFor(userError);
+        return result;
+    }
+
+    const UploadError videoIdError = m_validator.checkUserId(videoId);
+    if (videoIdError != UploadError::None) {
+        result.httpStatus = UploadValidator::httpStatusFor(videoIdError);
+        result.error = "invalid_video_id";
+        return result;
+    }
+
+    const RemoveResult removed = m_storage.remove(userId, videoId);
+    if (removed.status == RemoveStatus::NotFound) {
+        result.httpStatus = 404;
+        result.error = "video_not_found";
+        return result;
+    }
+    if (!removed.isSuccess()) {
+        result.httpStatus = 500;
+        result.error = "storage_failure";
+        return result;
+    }
+
+    result.freedBytes = removed.freedBytes;
+    if (removed.freedBytes > 0 &&
+        removed.freedBytes <=
+            static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+        const QuotaReservation compensation = m_quotaClient.reserve(
+            result.userId, -static_cast<std::int64_t>(removed.freedBytes));
+        result.quotaReleased =
+            compensation.status == QuotaReservationStatus::Applied;
+        if (!result.quotaReleased) {
+            reportRollbackFailure();
+        }
+            } else {
+                result.quotaReleased = true;
+            }
+
+    result.httpStatus = 200;
+    return result;
+}
+
 } // namespace tecflix::streaming

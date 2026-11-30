@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createVideoMetadata,
   deleteVideoMetadata,
+  deleteVideoStream,
+  extractVideoIdFromStreamUrl,
   getDashManifestUrl,
   getStorageQuota,
   getVideos,
@@ -122,7 +124,7 @@ describe('api client', () => {
     );
   });
 
-  it('sube videos, crea, actualiza, elimina metadata y construye URLs DASH', async () => {
+  it('sube videos, gestiona metadata, elimina streams y construye URLs DASH', async () => {
     const file = new File(['video-bytes'], 'demo.mp4', { type: 'video/mp4' });
 
     fetchMock.mockResolvedValueOnce(mockResponse(JSON.stringify({ video_id: 'uuid-99' }), 201));
@@ -134,6 +136,12 @@ describe('api client', () => {
       'La API de streaming devolvió una respuesta de carga inválida.',
     );
 
+    const manifestUrl = getDashManifestUrl('kevin', 'uuid-99');
+    expect(manifestUrl).toBe('http://localhost:18082/users/kevin/videos/uuid-99/dash/manifest.mpd');
+    expect(extractVideoIdFromStreamUrl(manifestUrl)).toBe('uuid-99');
+    expect(extractVideoIdFromStreamUrl(undefined)).toBeNull();
+    expect(extractVideoIdFromStreamUrl('https://ejemplo.com/otro.mp4')).toBeNull();
+
     fetchMock.mockResolvedValueOnce(mockResponse(JSON.stringify({ status: 'success', id: 'meta-1' }), 201));
     await expect(
       createVideoMetadata({
@@ -143,7 +151,7 @@ describe('api client', () => {
         tema: 'Ingeniería',
         etiquetas: ['test'],
         estado_acceso: 'privado',
-        url_stream: getDashManifestUrl('kevin', 'uuid-99'),
+        url_stream: manifestUrl,
       }),
     ).resolves.toBeUndefined();
 
@@ -171,10 +179,13 @@ describe('api client', () => {
     ).resolves.toBeUndefined();
 
     fetchMock.mockResolvedValueOnce(mockResponse(JSON.stringify({ status: 'deleted' }), 200));
-    await expect(deleteVideoMetadata('meta-1')).resolves.toBeUndefined();
-
-    expect(getDashManifestUrl('kevin', 'uuid-99')).toBe(
-      'http://localhost:18082/users/kevin/videos/uuid-99/dash/manifest.mpd',
+    await expect(deleteVideoStream('kevin', 'uuid-99')).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:18082/users/kevin/videos/uuid-99',
+      { method: 'DELETE' },
     );
+
+    fetchMock.mockResolvedValueOnce(mockResponse(JSON.stringify({ status: 'deleted' }), 200));
+    await expect(deleteVideoMetadata('meta-1')).resolves.toBeUndefined();
   });
 });
