@@ -56,15 +56,16 @@ jobs:
         run: cmake --build cpp/build -j 2
 
       - name: Ejecutar pruebas unitarias (CTest)
-        run: ctest --test-dir cpp/build --output-on-failure --verbose
+        run: ctest --test-dir cpp/build --output-on-failure --no-tests=error --verbose
 
       - name: Verificar cobertura minima del 90% en C++
         run: |
           gcovr -r cpp cpp/build \
-            --filter "cpp/(common|users-api|metadata-api|streaming-api)/(src|include)/" \
-            --exclude ".*tests.*" \
-            --print-summary \
-            --fail-under-line 90
+          --object-directory cpp/build \
+          --filter "cpp/(common|users-api|metadata-api|streaming-api)/(src|include)/" \
+          --exclude ".*tests.*" \
+          --print-summary \
+          --fail-under-line 90
 
       - name: Empaquetar ejecutables Linux
         run: |
