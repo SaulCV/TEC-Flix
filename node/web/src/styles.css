@@ -100,10 +100,14 @@ h1, h2 { font-family: 'Space Grotesk', sans-serif; }
 .modal-actions .primary-button, .modal-actions .danger-button { margin-top: 0; }
 .danger-button { border: 0; border-radius: 8px; padding: .7rem .9rem; color: white; background: #b52e42; font-weight: 700; }
 .danger-button:hover { background: #922338; }
+.upload-video-button { margin-top: 0; white-space: nowrap; }
+.upload-modal { max-height: calc(100vh - 2.5rem); overflow-y: auto; }
+.upload-note { margin: .25rem 0 0; color: #6b7390; font-size: .8rem; line-height: 1.5; }
 @media (max-width: 720px) {
   .catalog-controls { width: 100%; }
   .catalog-controls .sort-control { flex: 1; }
   .sort-direction-button { align-self: end; }
+  .upload-video-button { width: 100%; }
   .pagination { justify-content: center; }
   .page-size-control, .page-count { width: 100%; justify-content: center; text-align: center; }
 }
