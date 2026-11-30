@@ -232,8 +232,15 @@ TEST_F(UserControllerTest, FullHttpLifecycle) {
 // 5. Pruebas de Concurrencia, Configuración y Replicación en users-api
 // ============================================================================
 TEST(UsersInfrastructureTest, SynchronizedRepositoryDelegatesThreadSafely) {
+    fs::path tempSnapshot = fs::temp_directory_path() / "tecflix_sync_repo_test.bin";
+    fs::remove(tempSnapshot);
+    {
+        std::ofstream out(tempSnapshot, std::ios::binary);
+        out << "snapshot-bytes";
+    }
+
     FakeUserRepository baseRepo;
-    SynchronizedUserRepository syncRepo(baseRepo);
+    SynchronizedUserRepository syncRepo(baseRepo, tempSnapshot.string());
 
     User u("kevin_sync", "hash_sync");
     syncRepo.insert(u);
@@ -245,53 +252,65 @@ TEST(UsersInfrastructureTest, SynchronizedRepositoryDelegatesThreadSafely) {
     found->used_bytes = 4096;
     EXPECT_TRUE(syncRepo.update(*found));
     EXPECT_FALSE(syncRepo.update(User("no_existe", "hash")));
+    EXPECT_EQ(syncRepo.readSnapshot(), "snapshot-bytes");
+
+    fs::remove(tempSnapshot);
 }
 
 TEST(UsersInfrastructureTest, UserCodecSerializesAndDeserializesRoundTrip) {
     User original("kyle_codec", "secret_hash");
-    original.quota_bytes = 5000000;
+    original.max_quota_bytes = 5000000;
     original.used_bytes = 12345;
-    original.is_deleted = true;
+    original.active = false;
 
-    const std::string encoded = UserCodec::encode(original);
-    const auto decoded = UserCodec::decode(encoded);
+    const std::string encoded = UserCodec::toJson(original);
+    const auto decoded = UserCodec::fromJson(encoded);
     ASSERT_TRUE(decoded.has_value());
     EXPECT_EQ(std::string(decoded->username), "kyle_codec");
     EXPECT_EQ(std::string(decoded->password), "secret_hash");
-    EXPECT_EQ(decoded->quota_bytes, 5000000u);
+    EXPECT_EQ(decoded->max_quota_bytes, 5000000u);
     EXPECT_EQ(decoded->used_bytes, 12345u);
-    EXPECT_TRUE(decoded->is_deleted);
+    EXPECT_FALSE(decoded->active);
 
-    EXPECT_FALSE(UserCodec::decode("{bad-json").has_value());
-    EXPECT_FALSE(UserCodec::decode(R"({"username":"solo"})").has_value());
+    EXPECT_FALSE(UserCodec::fromJson("{bad-json").has_value());
+    EXPECT_FALSE(UserCodec::fromJson(R"({"username":"solo"})").has_value());
 }
 
-TEST(UsersInfrastructureTest, ServerConfigLoadsDefaultsAndPeerParsing) {
+TEST(UsersInfrastructureTest, ServerConfigLoadsDefaults) {
     const ServerConfig cfg = ServerConfig::fromEnvironment();
-    EXPECT_GT(cfg.port, 0);
-    EXPECT_FALSE(cfg.db_path.empty());
+    EXPECT_GT(cfg.port(), 0);
+    EXPECT_FALSE(cfg.dataFile().empty());
+    EXPECT_FALSE(cfg.isReplica());
 }
 
 TEST(UsersInfrastructureTest, ReplicationControllerAndClientHandleReplicaSync) {
-    FakeUserRepository primaryRepo;
-    SynchronizedUserRepository syncRepo(primaryRepo);
+    fs::path tempSnapshot = fs::temp_directory_path() / "tecflix_rep_ctrl_test.bin";
+    fs::remove(tempSnapshot);
+    {
+        std::ofstream out(tempSnapshot, std::ios::binary);
+        out << "replica-data";
+    }
 
-    crow::SimpleApp replicaApp;
-    ReplicationController repController(syncRepo);
+    FakeUserRepository primaryRepo;
+    SynchronizedUserRepository syncRepo(primaryRepo, tempSnapshot.string());
+
+    crow::App<HttpMetricsMiddleware, crow::CORSHandler> replicaApp;
+    ReplicationController repController(syncRepo, true);
     repController.registerRoutes(replicaApp);
     replicaApp.validate();
 
-    // Llamada directa sin socket para verificar endpoint interno de réplica
+    // POST /internal/replicate válido
     User u("yael_rep", "pass_rep");
     crow::request req;
     crow::response res;
     req.method = crow::HTTPMethod::POST;
     req.url = "/internal/replicate";
-    req.body = UserCodec::encode(u);
+    req.body = UserCodec::toJson(u);
     replicaApp.handle_full(req, res);
     EXPECT_EQ(res.code, 200);
     EXPECT_TRUE(syncRepo.findByUsername("yael_rep").has_value());
 
+    // POST /internal/replicate con JSON inválido -> 400
     crow::request badReq;
     crow::response badRes;
     badReq.method = crow::HTTPMethod::POST;
@@ -300,12 +319,26 @@ TEST(UsersInfrastructureTest, ReplicationControllerAndClientHandleReplicaSync) {
     replicaApp.handle_full(badReq, badRes);
     EXPECT_EQ(badRes.code, 400);
 
-    // ReplicatingUserRepository con un peer inalcanzable no bloquea la escritura local
-    ReplicationClient client({"http://127.0.0.1:59999"});
+    // GET /internal/snapshot devuelve el binario
+    crow::request snapReq;
+    crow::response snapRes;
+    snapReq.method = crow::HTTPMethod::GET;
+    snapReq.url = "/internal/snapshot";
+    replicaApp.handle_full(snapReq, snapRes);
+    EXPECT_EQ(snapRes.code, 200);
+    EXPECT_EQ(snapRes.body, "replica-data");
+
+    // ReplicatingUserRepository y ReplicationClient con peer inalcanzable
+    ReplicationClient client("http://127.0.0.1:59999");
+    EXPECT_FALSE(client.sendUser(u));
+    EXPECT_FALSE(client.downloadSnapshot((tempSnapshot.string() + ".dl")));
+
     ReplicatingUserRepository replicatingRepo(syncRepo, client);
     replicatingRepo.insert(User("local_user", "hash1"));
     auto persisted = replicatingRepo.findByUsername("local_user");
     ASSERT_TRUE(persisted.has_value());
     persisted->used_bytes = 512;
     EXPECT_TRUE(replicatingRepo.update(*persisted));
+
+    fs::remove(tempSnapshot);
 }
