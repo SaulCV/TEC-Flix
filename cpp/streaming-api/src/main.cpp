@@ -1,8 +1,11 @@
 #include "crow.h"
+#include "crow/middlewares/cors.h"
 #include "http_metrics_middleware.h"
 #include "streaming/AsioQuotaClient.hpp"
 #include "streaming/DashController.hpp"
 #include "streaming/DashResourceStore.hpp"
+#include "streaming/FFmpegTranscoder.hpp"
+#include "streaming/SystemProcessRunner.hpp"
 #include "streaming/UploadConfig.hpp"
 #include "streaming/UploadController.hpp"
 #include "streaming/UploadService.hpp"
@@ -15,8 +18,8 @@
  * @brief Configura y ejecuta el servidor HTTP de streaming-api.
  *
  * Construye las dependencias compartidas del servicio, conecta a
- * UploadService el contador de compensaciones no confirmadas y registra la ruta
- * con middleware de métricas.
+ * UploadService el transcodificador FFmpeg y el contador de compensaciones
+ * no confirmadas, y registra las rutas con middleware de CORS y métricas.
  * @return 0 cuando el servidor termina normalmente.
  */
 int main() {
@@ -32,11 +35,22 @@ int main() {
                                                     config.quotaTimeout());
     tecflix::streaming::VideoStorage storage(config.storageRoot());
     const tecflix::streaming::DashResourceStore dashResources(config.storageRoot());
+    tecflix::streaming::SystemProcessRunner processRunner;
+    tecflix::streaming::FFmpegTranscoder transcoder(processRunner);
     tecflix::streaming::UploadService service(
         quotaClient, storage, config.maxVideoBytes(),
-        [&rollbackFailures] { rollbackFailures->Add(1); });
+        [&rollbackFailures] { rollbackFailures->Add(1); },
+        &transcoder);
 
-    crow::App<HttpMetricsMiddleware> app;
+    crow::App<crow::CORSHandler, HttpMetricsMiddleware> app;
+
+    // Habilita peticiones cross-origin y preflight OPTIONS desde el frontend.
+    auto& cors = app.get_middleware<crow::CORSHandler>();
+    cors.global()
+        .origin("*")
+        .methods(crow::HTTPMethod::GET, crow::HTTPMethod::POST,
+                 crow::HTTPMethod::OPTIONS);
+
     app.get_middleware<HttpMetricsMiddleware>().init(meter);
     tecflix::streaming::registerUploadRoute(app, service);
     tecflix::streaming::registerDashRoute(app, dashResources);

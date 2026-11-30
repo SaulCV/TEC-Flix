@@ -1,5 +1,6 @@
 #pragma once
 
+#include "streaming/FFmpegTranscoder.hpp"
 #include "streaming/QuotaClient.hpp"
 #include "streaming/UploadValidator.hpp"
 #include "streaming/VideoStorage.hpp"
@@ -39,8 +40,8 @@ struct UploadResult {
     std::uint64_t maxBytes{0};      ///< Límite configurado, incluido en el 413.
     std::uint64_t requiredBytes{0}; ///< Tamaño del archivo rechazado por cuota (403).
     std::uint64_t availableBytes{0};///< Cuota disponible, si users-api la informó.
-    bool hasAvailableBytes{false}; ///< Distingue un cero informado de un valor desconocido.
-    bool rollbackConfirmed{false}; ///< true solo si users-api confirmó el delta negativo.
+    bool hasAvailableBytes{false};  ///< Distingue un cero informado de un valor desconocido.
+    bool rollbackConfirmed{false};  ///< true solo si users-api confirmó el delta negativo.
     std::string userId;             ///< Identificador del usuario.
     std::string videoId;            ///< UUID generado para una carga exitosa.
     std::uint64_t bytes{0};         ///< Tamaño real de la parte file.
@@ -49,12 +50,12 @@ struct UploadResult {
 };
 
 /**
- * @brief Coordina validación, reserva de cuota y publicación del archivo.
+ * @brief Coordina validación, reserva de cuota, publicación y transcodificación DASH.
  *
  * La reserva atómica de users-api precede cualquier escritura. Un resultado
  * confirmado como ausente o incierto termina sin tocar el almacenamiento. Si
- * la reserva fue confirmada y falla después la publicación, se envía una
- * compensación negativa; solo se considera restaurada cuando users-api
+ * la reserva fue confirmada y falla después la publicación o la transcodificación,
+ * se envía una compensación negativa; solo se considera restaurada cuando users-api
  * confirma esa compensación con HTTP 200. No existe una transacción distribuida
  * entre el servicio y el sistema de archivos (DIPT-24 §7.2–§7.5).
  *
@@ -72,13 +73,15 @@ public:
      * @param storage Almacén de videos compartido por referencia.
      * @param maxVideoBytes Límite máximo de bytes de archivo.
      * @param rollbackFailureCallback Callback para incrementar la métrica de fallos.
+     * @param transcoder Transcodificador MPEG-DASH opcional; si es nullptr se omite.
      */
     UploadService(IQuotaClient& quotaClient, VideoStorage& storage,
                   std::uint64_t maxVideoBytes,
-                  RollbackFailureCallback rollbackFailureCallback = {});
+                  RollbackFailureCallback rollbackFailureCallback = {},
+                  FFmpegTranscoder* transcoder = nullptr);
 
     /**
-     * @brief Valida, reserva la cuota y publica el archivo recibido.
+     * @brief Valida, reserva la cuota, publica el archivo recibido y genera DASH.
      *
      * Las validaciones preceden la llamada a users-api. Una reserva incierta
      * termina sin escribir; solo una reserva confirmada puede avanzar al
@@ -108,6 +111,7 @@ private:
     VideoStorage& m_storage;
     UploadValidator m_validator;
     RollbackFailureCallback m_rollbackFailureCallback;
+    FFmpegTranscoder* m_transcoder{nullptr};
 };
 
 } // namespace tecflix::streaming

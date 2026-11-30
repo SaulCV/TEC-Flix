@@ -1,7 +1,9 @@
 #include "streaming/UploadService.hpp"
 
+#include <filesystem>
 #include <iostream>
 #include <limits>
+#include <system_error>
 #include <utility>
 
 namespace tecflix::streaming {
@@ -20,9 +22,11 @@ UploadResult makeFailure(int status, const char* error, std::uint64_t maxBytes) 
 
 UploadService::UploadService(IQuotaClient& quotaClient, VideoStorage& storage,
                              std::uint64_t maxVideoBytes,
-                             RollbackFailureCallback rollbackFailureCallback)
+                             RollbackFailureCallback rollbackFailureCallback,
+                             FFmpegTranscoder* transcoder)
     : m_quotaClient(quotaClient), m_storage(storage), m_validator(maxVideoBytes),
-      m_rollbackFailureCallback(std::move(rollbackFailureCallback)) {
+      m_rollbackFailureCallback(std::move(rollbackFailureCallback)),
+      m_transcoder(transcoder) {
 }
 
 /**
@@ -122,6 +126,35 @@ UploadResult UploadService::upload(const UploadRequest& request) const {
                                           m_validator.maxVideoBytes());
         result.rollbackConfirmed = rollbackConfirmed;
         return result;
+    }
+
+    // Genera el manifiesto MPEG-DASH y los segmentos .m4s bajo <video_id>/dash
+    // para que DashResourceStore pueda servirlos inmediatamente al reproducir.
+    if (m_transcoder != nullptr) {
+        const std::filesystem::path sourcePath =
+            stored.directory / VideoStorage::sourceFileName(extension);
+        const std::filesystem::path dashDirectory = stored.directory / "dash";
+        const TranscodeResult transcoded =
+            m_transcoder->transcode(sourcePath, dashDirectory, TranscodeConfig{});
+        if (!transcoded.isSuccess()) {
+            // Si la transcodificación falla, se limpia el directorio publicado y se
+            // intenta compensar la cuota previamente reservada en users-api.
+            std::error_code removeError;
+            std::filesystem::remove_all(stored.directory, removeError);
+
+            const QuotaReservation compensation = m_quotaClient.reserve(
+                request.userId, -static_cast<std::int64_t>(fileBytes));
+            const bool rollbackConfirmed =
+                compensation.status == QuotaReservationStatus::Applied;
+            if (!rollbackConfirmed) {
+                reportRollbackFailure();
+            }
+
+            UploadResult result = makeFailure(
+                500, "transcode_failure", m_validator.maxVideoBytes());
+            result.rollbackConfirmed = rollbackConfirmed;
+            return result;
+        }
     }
 
     UploadResult result;
