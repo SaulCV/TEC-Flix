@@ -2,9 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type shaka from 'shaka-player';
 import type { VideoMetadata } from './api';
 
-const DEMO_STREAM_URL = import.meta.env.VITE_DEMO_STREAM_URL
-  || 'https://storage.googleapis.com/shaka-demo-assets/angel-one/dash.mpd';
-
 type PlayerModalProps = {
   video: VideoMetadata;
   onClose: () => void;
@@ -15,8 +12,7 @@ function PlayerModal({ video, onClose }: PlayerModalProps) {
   const closeButton = useRef<HTMLButtonElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const streamUrl = video.url_stream?.trim() || DEMO_STREAM_URL;
-  const usesDemoStream = !video.url_stream?.trim();
+  const streamUrl = video.url_stream?.trim() ?? '';
 
   useEffect(() => {
     const previouslyFocused = document.activeElement;
@@ -39,6 +35,14 @@ function PlayerModal({ video, onClose }: PlayerModalProps) {
   useEffect(() => {
     const element = videoElement.current;
     if (!element) return;
+
+    setLoading(true);
+    setError('');
+    if (!streamUrl) {
+      setLoading(false);
+      setError('Este video no tiene una URL de transmisión configurada.');
+      return;
+    }
 
     let player: shaka.Player | null = null;
     let disposed = false;
@@ -117,7 +121,7 @@ function PlayerModal({ video, onClose }: PlayerModalProps) {
           aria-label={`Reproductor de ${video.titulo}`}
         />
         <p className="player-source">
-          Fuente: {usesDemoStream ? 'video de prueba público' : 'transmisión del video'}
+          Fuente: API de Streaming
         </p>
         {loading && <p className="player-status" role="status">Cargando video…</p>}
         {error && <p className="form-error player-error" role="alert">{error}</p>}
