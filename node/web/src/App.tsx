@@ -1,25 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
+import Catalog from './Catalog';
 import { demoCredentials, mockLogin, mockRegister } from './userMocks';
 import type { MockUser } from './userMocks';
 
 type View = 'login' | 'register' | 'catalog';
-
-type Video = {
-  title: string;
-  author: string;
-  category: string;
-  color: string;
-};
-
-const videos: Video[] = [
-  { title: 'Introducción a los algoritmos', author: 'Ana Rojas', category: 'Educación', color: '#3157d5' },
-  { title: 'Paisajes de Costa Rica', author: 'Luis Mora', category: 'Documental', color: '#148a7a' },
-  { title: 'Cocina rápida para estudiantes', author: 'María Solís', category: 'Estilo de vida', color: '#d46b35' },
-  { title: 'Diseño de sistemas modernos', author: 'Carlos Vega', category: 'Tecnología', color: '#7c45b8' },
-  { title: 'Música para concentrarse', author: 'TEC-Flix', category: 'Música', color: '#b33f72' },
-  { title: 'Historias del campus', author: 'Sofía Jiménez', category: 'Comunidad', color: '#267293' },
-];
 
 function App() {
   const [view, setView] = useState<View>('login');
@@ -152,27 +137,6 @@ function AuthLayout({ eyebrow, title, subtitle, children }: { eyebrow: string; t
           <p className="subtitle">{subtitle}</p>
           {children}
         </div>
-      </section>
-    </main>
-  );
-}
-
-function Catalog({ user, onLogout }: { user: MockUser; onLogout: () => void }) {
-  const [sort, setSort] = useState('title');
-  const orderedVideos = useMemo(() => [...videos].sort((a, b) => a[sort as keyof Video].localeCompare(b[sort as keyof Video])), [sort]);
-
-  return (
-    <main className="catalog-page">
-      <header className="catalog-header">
-        <div className="catalog-brand"><div className="brand-mark small">TF</div><span>TEC<span>-Flix</span></span></div>
-        <div className="user-menu"><span>Hola, {user.name}</span><button className="text-button" onClick={onLogout}>Cerrar sesión</button></div>
-      </header>
-      <section className="catalog-content">
-        <div className="catalog-intro"><div><p className="eyebrow">Catálogo</p><h1>Encuentra algo que te inspire</h1><p className="subtitle">Explora videos públicos de la comunidad TEC.</p></div><label className="sort-control">Ordenar por<select className="sort-select" value={sort} onChange={(event) => setSort(event.target.value)}><option value="title">Título</option><option value="author">Autor</option><option value="category">Categoría</option></select></label></div>
-        <div className="video-list" data-testid="video-list">
-          {orderedVideos.map((video) => <article className="video-card" key={video.title}><div className="video-thumbnail" style={{ backgroundColor: video.color }}><span>▶</span></div><div className="video-info"><p className="video-category">{video.category}</p><h2 className="video-title">{video.title}</h2><p className="video-author">{video.author}</p></div></article>)}
-        </div>
-        <nav className="pagination" aria-label="Paginación"><button className="page-button active" aria-current="page">1</button><button className="page-button" disabled>2</button><button className="page-button" disabled>→</button></nav>
       </section>
     </main>
   );
