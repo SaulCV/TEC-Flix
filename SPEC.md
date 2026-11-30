@@ -63,7 +63,7 @@ Estas clases no se renombran ni se eliminan al cambiar el diseño; los estilos u
 
 | Elemento | Clase |
 |---|---|
-| Campo de correo | login-email |
+| Campo de nombre de usuario (clase conservada por compatibilidad) | login-email |
 | Campo de contraseña | login-password |
 | Botón de iniciar sesión | login-submit |
 | Enlace a registro | register-link |
