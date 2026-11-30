@@ -25,27 +25,35 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Instalar gcovr y ffmpeg
+      - name: Habilitar swap de 4 GB para evitar OOM
+        run: |
+          sudo fallocate -l 4G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+
+      - name: Instalar ninja, gcovr y ffmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcovr ffmpeg
+          sudo apt-get install -y ninja-build gcovr ffmpeg
 
       - name: Cache de librerias vcpkg
         uses: actions/cache@v5
         with:
           path: ~/.cache/vcpkg/archives
           key: vcpkg-${{ runner.os }}-${{ hashFiles('cpp/vcpkg.json') }}
+          save-always: true
 
       - name: Configurar CMake con cobertura
         run: |
-          cmake -S cpp -B cpp/build \
+          cmake -S cpp -B cpp/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
             -DENABLE_COVERAGE=ON \
             -DTECFLIX_BUILD_TESTS=ON \
             -DCMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake
 
-      - name: Compilar
-        run: cmake --build cpp/build --parallel
+      - name: Compilar (limitado a 2 hilos para evitar OOM)
+        run: cmake --build cpp/build -j 2
 
       - name: Ejecutar pruebas unitarias (CTest)
         run: ctest --test-dir cpp/build --output-on-failure --verbose
@@ -92,7 +100,6 @@ jobs:
       - name: Ejecutar pruebas unitarias con cobertura (>= 90%)
         run: npm test -- --coverage --coverage.thresholds.lines=90
 
-
       - name: Build
         run: npm run build
 
@@ -132,6 +139,7 @@ jobs:
         with:
           path: ~/AppData/Local/vcpkg/archives
           key: vcpkg-Windows-${{ hashFiles('cpp/vcpkg.json') }}
+          save-always: true
 
       - name: Configurar y compilar C++ (Release)
         run: |
@@ -141,7 +149,7 @@ jobs:
             -DTECFLIX_BUILD_TESTS=OFF \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_UNIX/scripts/buildsystems/vcpkg.cmake" \
             -DVCPKG_TARGET_TRIPLET=x64-mingw-dynamic
-          cmake --build cpp/build-win --parallel
+          cmake --build cpp/build-win -j 2
 
       - name: Empaquetar .exe junto con DLLs y FFmpeg
         run: |
