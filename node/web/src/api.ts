@@ -1,5 +1,6 @@
 const USERS_API_URL = (import.meta.env.VITE_USERS_API_URL ?? 'http://localhost:18080').replace(/\/+$/, '');
 const METADATA_API_URL = (import.meta.env.VITE_METADATA_API_URL ?? 'http://localhost:18081').replace(/\/+$/, '');
+const STREAMING_API_URL = (import.meta.env.VITE_STREAMING_API_URL ?? 'http://localhost:18082').replace(/\/+$/, '');
 
 export type AuthenticatedUser = {
   username: string;
@@ -25,6 +26,11 @@ export type VideosPage = {
   total_pages: number;
   videos: VideoMetadata[];
 };
+
+export type NewVideoMetadata = Pick<
+  VideoMetadata,
+  'titulo' | 'autor' | 'duracion' | 'tema' | 'etiquetas' | 'estado_acceso' | 'url_stream'
+>;
 
 type JsonRecord = Record<string, unknown>;
 
@@ -115,6 +121,34 @@ export async function getVideos(
     throw new Error('La API de metadata devolvió una respuesta de catálogo inválida.');
   }
   return result as VideosPage;
+}
+
+export async function uploadVideo(userId: string, file: File): Promise<{ videoId: string }> {
+  const formData = new FormData();
+  formData.append('file', file, file.name);
+
+  const result = await requestJson<unknown>(
+    `${STREAMING_API_URL}/users/${encodeURIComponent(userId)}/videos`,
+    { method: 'POST', body: formData },
+  );
+  if (!isJsonRecord(result) || typeof result.video_id !== 'string' || !result.video_id) {
+    throw new Error('La API de streaming devolvió una respuesta de carga inválida.');
+  }
+  return { videoId: result.video_id };
+}
+
+export async function createVideoMetadata(video: NewVideoMetadata): Promise<void> {
+  const result = await requestJson<unknown>(
+    `${METADATA_API_URL}/videos`,
+    jsonRequest('POST', video),
+  );
+  if (!isJsonRecord(result) || result.status !== 'success' || typeof result.id !== 'string') {
+    throw new Error('La API de metadata devolvió una respuesta de creación inválida.');
+  }
+}
+
+export function getDashManifestUrl(userId: string, videoId: string): string {
+  return `${STREAMING_API_URL}/users/${encodeURIComponent(userId)}/videos/${encodeURIComponent(videoId)}/dash/manifest.mpd`;
 }
 
 function isVideoMetadata(value: unknown): value is VideoMetadata {
