@@ -28,6 +28,15 @@ test.describe('Catálogo de videos', () => {
     await expect(ajeno.locator('.delete-video-button')).toHaveCount(0);
   });
 
+  test('muestra el espacio utilizado y disponible del perfil', async ({ page }) => {
+    const storage = page.locator('.storage-card');
+    await expect(storage).toContainText('Límite: 1 GB');
+    await expect(storage).toContainText('Usado: 256 MB');
+    await expect(storage).toContainText('Disponible: 768 MB');
+    await expect(storage.getByRole('progressbar', { name: 'Espacio de almacenamiento utilizado' }))
+      .toHaveAttribute('aria-valuenow', '268435456');
+  });
+
   test('ordena inicialmente por fecha de carga descendente', async ({ page }) => {
     await expect(page.locator('.sort-select')).toHaveValue('fecha_carga');
     await expect(page.locator('.video-title').first()).toHaveText('Atajos de Git para proyectos');
@@ -113,7 +122,6 @@ test.describe('Catálogo de videos', () => {
       if (new URL(request.url()).pathname === '/videos') catalogRequests.push(request.url());
     });
 
-    await iniciarSesionDemo(page);
     await page.getByRole('combobox', { name: 'Videos por página' }).selectOption('10');
     await page.getByRole('button', { name: 'Página siguiente' }).click();
     await expect(page.locator('.pagination .page-button.active')).toHaveText('2');

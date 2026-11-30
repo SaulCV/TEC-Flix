@@ -55,6 +55,15 @@ export async function mockApiRoutes(page: Page, username: string, password: stri
       await respondJson(route, { status: 'success', quota_bytes: 1000 }, 201);
     }
   });
+  await page.route('**/users/*/quota', async (route) => {
+    if (await respondToPreflight(route)) return;
+    await respondJson(route, {
+      username,
+      max_quota_bytes: 1073741824,
+      used_bytes: 268435456,
+      available_bytes: 805306368,
+    });
+  });
   await page.route('**/videos**', async (route) => {
     if (await respondToPreflight(route)) return;
     const request = route.request();

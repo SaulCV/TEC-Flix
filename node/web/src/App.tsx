@@ -5,32 +5,36 @@ import { login, register, type AuthenticatedUser } from './api';
 
 type View = 'login' | 'register' | 'catalog';
 
+const SESSION_STORAGE_KEY = 'tecflix-session';
+
 function App() {
-  const [view, setView] = useState<View>('login');
-  const [currentUser, setCurrentUser] = useState<AuthenticatedUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthenticatedUser | null>(() => readStoredUser());
+  const [view, setView] = useState<View>(() => currentUser ? 'catalog' : 'login');
 
   const handleLogin = async (username: string, password: string) => {
     const user = await login(username.trim(), password);
-    setCurrentUser(user);
-    setView('catalog');
+    startSession(user);
   };
 
   const handleRegister = async (username: string, password: string) => {
     const user = await register(username.trim(), password);
-    setCurrentUser(user);
-    setView('catalog');
+    startSession(user);
   };
 
+  const handleLogout = () => {
+    window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    setCurrentUser(null);
+    setView('login');
+  };
+
+  function startSession(user: AuthenticatedUser) {
+    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(user));
+    setCurrentUser(user);
+    setView('catalog');
+  }
+
   if (view === 'catalog' && currentUser) {
-    return (
-      <Catalog
-        user={currentUser}
-        onLogout={() => {
-          setCurrentUser(null);
-          setView('login');
-        }}
-      />
-    );
+    return <Catalog user={currentUser} onLogout={handleLogout} />;
   }
 
   return view === 'login' ? (
@@ -41,6 +45,33 @@ function App() {
 }
 
 export default App;
+
+function readStoredUser(): AuthenticatedUser | null {
+  const storedSession = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+  if (!storedSession) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(storedSession);
+  } catch {
+    window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    return null;
+  }
+
+  if (
+    typeof parsed === 'object'
+    && parsed !== null
+    && 'username' in parsed
+    && typeof parsed.username === 'string'
+    && 'token' in parsed
+    && typeof parsed.token === 'string'
+  ) {
+    return { username: parsed.username, token: parsed.token };
+  }
+
+  window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+  return null;
+}
 
 type LoginProps = {
   onLogin: (username: string, password: string) => Promise<void>;

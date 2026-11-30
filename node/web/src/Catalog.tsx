@@ -3,10 +3,12 @@ import {
   createVideoMetadata,
   deleteVideoMetadata,
   getDashManifestUrl,
+  getStorageQuota,
   getVideos,
   uploadVideo,
   updateVideoMetadata,
   type AuthenticatedUser,
+  type StorageQuota,
   type VideoMetadata,
 } from './api';
 import PlayerModal from './PlayerModal';
@@ -33,6 +35,10 @@ function Catalog({ user, onLogout }: CatalogProps) {
   const [error, setError] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [quotaRefreshVersion, setQuotaRefreshVersion] = useState(0);
+  const [quota, setQuota] = useState<StorageQuota | null>(null);
+  const [quotaLoading, setQuotaLoading] = useState(true);
+  const [quotaError, setQuotaError] = useState('');
   const [mutating, setMutating] = useState(false);
   const [editingVideoId, setEditingVideoId] = useState<string | null>(null);
   const [deletingVideo, setDeletingVideo] = useState<VideoMetadata | null>(null);
@@ -65,6 +71,26 @@ function Catalog({ user, onLogout }: CatalogProps) {
 
     return () => controller.abort();
   }, [user.username, page, pageSize, sortBy, sortOrder, refreshVersion]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setQuotaLoading(true);
+    setQuotaError('');
+
+    getStorageQuota(user.username, controller.signal)
+      .then(setQuota)
+      .catch((requestError: unknown) => {
+        if (!controller.signal.aborted) {
+          setQuota(null);
+          setQuotaError(requestError instanceof Error ? requestError.message : 'No se pudo consultar el almacenamiento.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setQuotaLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [user.username, quotaRefreshVersion]);
 
   const currentPage = page;
   const visibleVideos = videos;
@@ -133,6 +159,40 @@ function Catalog({ user, onLogout }: CatalogProps) {
             </button>
           </div>
         </div>
+        <section className="storage-card" aria-labelledby="storage-title">
+          <div className="storage-heading">
+            <div>
+              <p className="eyebrow">Tu perfil</p>
+              <h2 id="storage-title">Almacenamiento</h2>
+            </div>
+            {quota && <span className="storage-limit">Límite: {formatStorage(quota.max_quota_bytes)}</span>}
+          </div>
+          {quotaLoading ? (
+            <p className="storage-status" role="status">Consultando espacio…</p>
+          ) : quotaError ? (
+            <div>
+              <p className="form-error" role="alert">{quotaError}</p>
+              <button className="secondary-button" type="button" onClick={() => setQuotaRefreshVersion((version) => version + 1)}>Reintentar</button>
+            </div>
+          ) : quota ? (
+            <>
+              <div className="storage-values">
+                <span><strong>Usado:</strong> {formatStorage(quota.used_bytes)}</span>
+                <span><strong>Disponible:</strong> {formatStorage(quota.available_bytes)}</span>
+              </div>
+              <div
+                className="storage-meter"
+                role="progressbar"
+                aria-label="Espacio de almacenamiento utilizado"
+                aria-valuemin={0}
+                aria-valuemax={quota.max_quota_bytes}
+                aria-valuenow={quota.used_bytes}
+              >
+                <span style={{ width: `${Math.min(100, (quota.used_bytes / quota.max_quota_bytes) * 100)}%` }} />
+              </div>
+            </>
+          ) : null}
+        </section>
         <div className="catalog-summary" aria-live="polite">
           <span>{totalVideos} videos</span>
           <span>{videos.filter((video) => video.autor === user.username).length} propios en esta página</span>
@@ -230,6 +290,7 @@ function Catalog({ user, onLogout }: CatalogProps) {
             setUploadOpen(false);
             setPage(1);
             setRefreshVersion((version) => version + 1);
+            setQuotaRefreshVersion((version) => version + 1);
           }}
         />
       )}
@@ -250,6 +311,17 @@ function Catalog({ user, onLogout }: CatalogProps) {
       {playingVideo && <PlayerModal video={playingVideo} onClose={closePlayer} />}
     </main>
   );
+}
+
+function formatStorage(bytes: number): string {
+  const units = [
+    { size: 1024 ** 3, label: 'GB' },
+    { size: 1024 ** 2, label: 'MB' },
+    { size: 1024, label: 'KB' },
+  ];
+  const unit = units.find(({ size }) => bytes >= size);
+  if (!unit) return `${bytes} B`;
+  return `${new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2 }).format(bytes / unit.size)} ${unit.label}`;
 }
 
 function VideoUploadModal({

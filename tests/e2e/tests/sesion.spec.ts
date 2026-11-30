@@ -17,5 +17,18 @@ test.describe('Sesión del usuario', () => {
 
     await expect(page.locator('.login-email')).toHaveValue('');
     await expect(page.locator('.login-password')).toHaveValue('');
+    await page.reload();
+    await expect(page.locator('.login-email')).toBeVisible();
+    await expect(page.locator('.catalog-page')).toBeHidden();
+  });
+
+  test('mantiene la sesión iniciada al refrescar la página', async ({ page }) => {
+    await iniciarSesionDemo(page);
+
+    await page.reload();
+
+    await expect(page.locator('.catalog-page')).toBeVisible();
+    await expect(page.locator('.user-menu')).toContainText('Hola, demo');
+    await expect(page.locator('.login-email')).toBeHidden();
   });
 });

@@ -7,6 +7,13 @@ export type AuthenticatedUser = {
   token: string;
 };
 
+export type StorageQuota = {
+  username: string;
+  max_quota_bytes: number;
+  used_bytes: number;
+  available_bytes: number;
+};
+
 export type VideoMetadata = {
   id: string;
   titulo: string;
@@ -93,6 +100,30 @@ export async function register(username: string, password: string): Promise<Auth
   return login(username, password);
 }
 
+export async function getStorageQuota(username: string, signal?: AbortSignal): Promise<StorageQuota> {
+  const result = await requestJson<unknown>(
+    `${USERS_API_URL}/users/${encodeURIComponent(username)}/quota`,
+    { signal },
+  );
+  if (
+    !isJsonRecord(result)
+    || typeof result.username !== 'string'
+    || result.username !== username
+    || !isNonNegativeSafeInteger(result.max_quota_bytes)
+    || result.max_quota_bytes === 0
+    || !isNonNegativeSafeInteger(result.used_bytes)
+    || !isNonNegativeSafeInteger(result.available_bytes)
+  ) {
+    throw new Error('La API de usuarios devolvió una respuesta de cuota inválida.');
+  }
+  return {
+    username: result.username,
+    max_quota_bytes: result.max_quota_bytes,
+    used_bytes: result.used_bytes,
+    available_bytes: result.available_bytes,
+  };
+}
+
 export async function getVideos(
   username: string,
   page: number,
@@ -162,6 +193,10 @@ function isVideoMetadata(value: unknown): value is VideoMetadata {
     && Array.isArray(value.etiquetas)
     && value.etiquetas.every((tag) => typeof tag === 'string')
     && (value.estado_acceso === 'público' || value.estado_acceso === 'privado');
+}
+
+function isNonNegativeSafeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 export async function updateVideoMetadata(
