@@ -280,18 +280,18 @@ TEST(UploadServiceTest, PreservesExistingVideoWhenConflictRollbackIsConfirmed) {
 
     namespace {
 
-class StubDeleteQuotaClient final : public IQuotaClient {
-public:
-    QuotaReservationStatus nextStatus{QuotaReservationStatus::Applied};
-    std::vector<std::pair<std::string, std::int64_t>> calls;
+    class StubDeleteQuotaClient final : public IQuotaClient {
+    public:
+        QuotaReservationStatus nextStatus{QuotaReservationStatus::Applied};
+        std::vector<std::pair<std::string, std::int64_t>> calls;
 
-    QuotaReservation reserve(std::string_view userId, std::int64_t deltaBytes) override {
-        calls.emplace_back(std::string(userId), deltaBytes);
-        QuotaReservation reservation;
-        reservation.status = nextStatus;
-        return reservation;
-    }
-};
+        QuotaReservation reserve(const std::string& userId, std::int64_t deltaBytes) override {
+            calls.emplace_back(userId, deltaBytes);
+            QuotaReservation reservation;
+            reservation.status = nextStatus;
+            return reservation;
+        }
+    };
 
 } // namespace
 
