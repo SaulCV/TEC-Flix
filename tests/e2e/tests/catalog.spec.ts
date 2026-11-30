@@ -77,6 +77,36 @@ test.describe('Catálogo de videos', () => {
     await expect(page.locator('.video-title').first()).toHaveText('Paisajes de Costa Rica');
   });
 
+  test('abre el reproductor con la fuente pública de prueba cuando falta url_stream', async ({ page }) => {
+    const streamUrl = 'https://storage.googleapis.com/shaka-demo-assets/angel-one/dash.mpd';
+    await page.route(streamUrl, (route) => route.abort());
+    const streamRequest = page.waitForRequest((request) => request.url() === streamUrl);
+    const video = page.locator('.video-card').filter({ hasText: 'Cocina rápida para estudiantes' });
+    await video.getByRole('button', { name: 'Reproducir Cocina rápida para estudiantes' }).click();
+
+    const player = page.getByRole('dialog', { name: 'Cocina rápida para estudiantes' });
+    await expect(player).toBeVisible();
+    expect((await streamRequest).url()).toBe(streamUrl);
+    await expect(player.locator('video')).toHaveAttribute('controls', '');
+    await expect(player.getByText('Fuente: video de prueba público')).toBeVisible();
+    await player.getByRole('button', { name: 'Cerrar reproductor' }).click();
+    await expect(player).toHaveCount(0);
+  });
+
+  test('prioriza url_stream del video sobre la fuente de prueba', async ({ page }) => {
+    const streamUrl = 'https://streams.example.test/video-01/manifest.mpd';
+    await page.route(streamUrl, (route) => route.abort());
+    const streamRequest = page.waitForRequest((request) => request.url() === streamUrl);
+    const video = page.locator('.video-card').filter({ hasText: 'Atajos de Git para proyectos' });
+    await video.getByRole('button', { name: 'Reproducir Atajos de Git para proyectos' }).click();
+
+    const player = page.getByRole('dialog', { name: 'Atajos de Git para proyectos' });
+    await expect(player).toBeVisible();
+    expect((await streamRequest).url()).toBe(streamUrl);
+    await expect(player.getByText('Fuente: transmisión del video')).toBeVisible();
+    await expect(player.getByText('Fuente: video de prueba público')).toHaveCount(0);
+  });
+
   test('envía usuario, página y límite a la API al paginar', async ({ page }) => {
     const catalogRequests: string[] = [];
     page.on('request', (request) => {

@@ -9,10 +9,11 @@ type Video = {
   tema: string;
   etiquetas: string[];
   estado_acceso: 'público' | 'privado';
+  url_stream?: string;
 };
 
 const initialVideos: Video[] = [
-  { id: 'video-01', titulo: 'Atajos de Git para proyectos', autor: 'demo', duracion: 510, fecha_carga: '2026-03-20T14:30:00Z', tema: 'Tecnología', etiquetas: ['git', 'programación'], estado_acceso: 'público' },
+  { id: 'video-01', titulo: 'Atajos de Git para proyectos', autor: 'demo', duracion: 510, fecha_carga: '2026-03-20T14:30:00Z', tema: 'Tecnología', etiquetas: ['git', 'programación'], estado_acceso: 'público', url_stream: 'https://streams.example.test/video-01/manifest.mpd' },
   { id: 'video-02', titulo: 'Cocina rápida para estudiantes', autor: 'María Solís', duracion: 420, fecha_carga: '2026-03-19T13:15:00Z', tema: 'Estilo de vida', etiquetas: ['cocina', 'estudiantes'], estado_acceso: 'público' },
   { id: 'video-03', titulo: 'Diseño de sistemas modernos', autor: 'Carlos Vega', duracion: 780, fecha_carga: '2026-03-18T16:00:00Z', tema: 'Tecnología', etiquetas: ['arquitectura', 'sistemas'], estado_acceso: 'público' },
   { id: 'video-04', titulo: 'Energía renovable en Costa Rica', autor: 'Luis Mora', duracion: 660, fecha_carga: '2026-03-17T11:45:00Z', tema: 'Ciencia', etiquetas: ['energía', 'ambiente'], estado_acceso: 'público' },

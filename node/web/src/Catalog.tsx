@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   deleteVideoMetadata,
   getVideos,
@@ -6,6 +6,7 @@ import {
   type AuthenticatedUser,
   type VideoMetadata,
 } from './api';
+import PlayerModal from './PlayerModal';
 
 type SortField = 'titulo' | 'autor' | 'fecha_carga';
 type SortOrder = 'asc' | 'desc';
@@ -32,6 +33,7 @@ function Catalog({ user, onLogout }: CatalogProps) {
   const [mutating, setMutating] = useState(false);
   const [editingVideoId, setEditingVideoId] = useState<string | null>(null);
   const [deletingVideo, setDeletingVideo] = useState<VideoMetadata | null>(null);
+  const [playingVideo, setPlayingVideo] = useState<VideoMetadata | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -63,6 +65,7 @@ function Catalog({ user, onLogout }: CatalogProps) {
   const currentPage = page;
   const visibleVideos = videos;
   const editingVideo = videos.find((video) => video.id === editingVideoId) ?? null;
+  const closePlayer = useCallback(() => setPlayingVideo(null), []);
 
   function changePageSize(value: number) {
     setPageSize(value);
@@ -141,7 +144,16 @@ function Catalog({ user, onLogout }: CatalogProps) {
               const isOwner = video.autor === user.username;
               return (
                 <article className="video-card" key={video.id}>
-                  <div className="video-thumbnail" style={{ backgroundColor: thumbnailColors[index % thumbnailColors.length] }}><span aria-hidden="true">▶</span></div>
+                  <div className="video-thumbnail" style={{ backgroundColor: thumbnailColors[index % thumbnailColors.length] }}>
+                    <button
+                      className="play-video-button"
+                      type="button"
+                      aria-label={`Reproducir ${video.titulo}`}
+                      onClick={() => setPlayingVideo(video)}
+                    >
+                      <span aria-hidden="true">▶</span>
+                    </button>
+                  </div>
                   <div className="video-info">
                     <p className="video-category">{video.tema}</p>
                     <h2 className="video-title">{video.titulo}</h2>
@@ -217,6 +229,7 @@ function Catalog({ user, onLogout }: CatalogProps) {
           </section>
         </div>
       )}
+      {playingVideo && <PlayerModal video={playingVideo} onClose={closePlayer} />}
     </main>
   );
 }
