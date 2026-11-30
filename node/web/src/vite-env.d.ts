@@ -2,6 +2,9 @@
 
 interface ImportMetaEnv {
   readonly VITE_OTLP_ENDPOINT?: string;
+  readonly VITE_USERS_API_URL?: string;
+  readonly VITE_METADATA_API_URL?: string;
+  readonly VITE_DEMO_STREAM_URL?: string;
 }
 
 interface ImportMeta {

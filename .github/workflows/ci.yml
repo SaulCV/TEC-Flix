@@ -57,7 +57,7 @@ jobs:
         run: python3 -m json.tool observability/grafana/dashboards/tecflix.json > /dev/null
 
       - name: Validar configuracion de Prometheus
-        run: docker run --rm -v "$PWD/observability:/cfg" --entrypoint promtool prom/prometheus:latest check config /cfg/prometheus.yml
+        run: docker run --rm -v "$PWD/observability:/cfg" --entrypoint promtool prom/prometheus:v3.16.0 check config /cfg/prometheus.yml
 
       - name: Validar configuracion del colector
         run: docker run --rm -v "$PWD/observability:/cfg" otel/opentelemetry-collector-contrib:0.166.0 validate --config=/cfg/otel-collector.yaml

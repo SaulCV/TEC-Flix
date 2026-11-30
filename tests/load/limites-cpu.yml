@@ -1,0 +1,10 @@
+# Limita cada instancia de las APIs a 1 CPU, para que en una sola computadora
+# cada instancia se comporte como un servidor aparte. Sin esto, las dos copias
+# compartirían toda la CPU y la comparación 1 vs 2 servidores no sería justa.
+services:
+  users-api-1:     { cpus: 0.5 }
+  users-api-2:     { cpus: 0.5 }
+  metadata-api-1:  { cpus: 0.5 }
+  metadata-api-2:  { cpus: 0.5 }
+  streaming-api-1: { cpus: 0.5 }
+  streaming-api-2: { cpus: 0.5 }

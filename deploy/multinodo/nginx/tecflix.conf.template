@@ -1,0 +1,100 @@
+# Balanceador de Tecflix en 2 máquinas.
+# Cada Nginx llega a las APIs de SU máquina por la red interna de Docker (nombre del servicio)
+# y a las de la otra máquina por la IP de la red. Las direcciones vienen del compose de cada máquina.
+# Solo se reemplazan las variables definidas en el compose; las de Nginx ($host...) no se tocan.
+
+upstream metadata_api {
+    server ${METADATA_A} max_fails=3 fail_timeout=5s;
+    server ${METADATA_B} max_fails=3 fail_timeout=5s;
+    keepalive 32;
+}
+
+# users-api: lecturas y login a las dos máquinas, escrituras solo al primario (A)
+upstream users_api_all {
+    server ${USERS_A} max_fails=3 fail_timeout=5s;
+    server ${USERS_B} max_fails=3 fail_timeout=5s;
+    keepalive 32;
+}
+
+upstream users_api_primary {
+    server ${USERS_A};
+    keepalive 32;
+}
+
+map $request_method $users_backend {
+    default users_api_primary;
+    GET     users_api_all;
+    HEAD    users_api_all;
+    OPTIONS users_api_all;
+}
+
+upstream streaming_api {
+    server ${STREAMING_A} max_fails=3 fail_timeout=5s;
+    server ${STREAMING_B} max_fails=3 fail_timeout=5s;
+    keepalive 32;
+}
+
+server {
+    listen 18081;
+    location / {
+        proxy_pass http://metadata_api;
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+        proxy_next_upstream_tries 2;
+        proxy_connect_timeout 2s;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+
+server {
+    listen 18080;
+
+    # La replicación es interna: no se expone hacia afuera
+    location /internal/ {
+        return 403;
+    }
+
+    # El login es un POST pero solo lee: puede ir a cualquiera de las dos
+    location = /login {
+        proxy_pass http://users_api_all;
+        proxy_next_upstream error timeout http_502 http_503 http_504 non_idempotent;
+        proxy_next_upstream_tries 2;
+        proxy_connect_timeout 2s;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    location / {
+        proxy_pass http://$users_backend;
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+        proxy_next_upstream_tries 2;
+        proxy_connect_timeout 2s;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+
+server {
+    listen 18082;
+    client_max_body_size 2g;
+    proxy_request_buffering off;
+
+    location / {
+        proxy_pass http://streaming_api;
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+        proxy_next_upstream_tries 2;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}

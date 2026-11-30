@@ -6,12 +6,17 @@
 #include <mongocxx/pool.hpp>
 #include <mongocxx/uri.hpp>
 #include "telemetry.h"
+#include <cstdlib>
+#include <string>
 
 Telemetry telemetry("metadata-api");
 
 int main() {
     mongocxx::instance mongoInstance{};
-    mongocxx::pool mongoPool{mongocxx::uri{"mongodb://localhost:27017"}};
+    // Dirección de MongoDB: variable MONGODB_URI; por defecto, la instancia local
+    const char* mongoUriEnv = std::getenv("MONGODB_URI");
+    const std::string mongoUri = mongoUriEnv ? mongoUriEnv : "mongodb://localhost:27017";
+    mongocxx::pool mongoPool{mongocxx::uri{mongoUri}};
 
     MongoVideoRepository repository(mongoPool, "canal_videos", "videos");
     repository.ensureIndexes();

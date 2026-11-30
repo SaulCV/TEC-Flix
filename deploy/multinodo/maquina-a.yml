@@ -1,0 +1,84 @@
+# Tecflix V2.0 - Computadora A
+# Levantar: docker compose --env-file deploy/multinodo/.env -f deploy/multinodo/maquina-a.yml up -d
+# A tiene: Nginx (entrada), users-api PRIMARIO, metadata-api, streaming-api, mongo1 y mongo2.
+name: tecflix-a
+
+x-mongo: &mongo
+  image: mongo:7
+  restart: unless-stopped
+
+x-cpp: &cpp
+  image: tecflix-cpp:latest
+  restart: unless-stopped
+  # Mismo límite de CPU en las dos máquinas, para que 1 vs 2 servidores sea comparable
+  cpus: ${API_CPUS:-2}
+
+x-telemetry: &telemetry
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://${MACHINE_A_IP}:4318
+
+services:
+  mongo1:
+    <<: *mongo
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27101"]
+    ports: ["27101:27101"]
+    volumes: [mongo1-data:/data/db]
+
+  mongo2:
+    <<: *mongo
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27102"]
+    ports: ["27102:27102"]
+    volumes: [mongo2-data:/data/db]
+
+  metadata-api:
+    <<: *cpp
+    command: ["/app/bin/metadata-api"]
+    ports: ["28081:18081"]
+    environment:
+      <<: *telemetry
+      MONGODB_URI: mongodb://${MACHINE_A_IP}:27101,${MACHINE_A_IP}:27102,${MACHINE_B_IP}:27103/?replicaSet=rs0
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=metadata-api-a
+
+  users-api:
+    <<: *cpp
+    command: ["/app/bin/users-api"]
+    ports: ["28080:18080"]
+    environment:
+      <<: *telemetry
+      USERS_ROLE: primary
+      USERS_DATA_FILE: /data/usuarios.bin
+      USERS_REPLICA_URL: http://${MACHINE_B_IP}:28080
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=users-api-a
+    volumes: [users-data:/data]
+
+  streaming-api:
+    <<: *cpp
+    command: ["/app/bin/streaming-api"]
+    ports: ["28082:18082"]
+    environment:
+      <<: *telemetry
+      STREAMING_PORT: "18082"
+      STREAMING_STORAGE_ROOT: /videos
+      USERS_API_BASE_URL: http://nginx:18080
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=streaming-api-a
+    # Carpeta de Windows compartida por red; B la monta por SMB (ver .env.example)
+    volumes: ["${VIDEOS_DIR_A:-/mnt/c/tecflix-videos}:/videos"]
+
+  nginx:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    depends_on: [metadata-api, users-api, streaming-api]
+    ports: ["18080:18080", "18081:18081", "18082:18082"]
+    environment:
+      METADATA_A: metadata-api:18081
+      USERS_A: users-api:18080
+      STREAMING_A: streaming-api:18082
+      METADATA_B: ${MACHINE_B_IP}:28081
+      USERS_B: ${MACHINE_B_IP}:28080
+      STREAMING_B: ${MACHINE_B_IP}:28082
+    volumes:
+      - ./nginx/tecflix.conf.template:/etc/nginx/templates/default.conf.template:ro
+
+volumes:
+  mongo1-data:
+  mongo2-data:
+  users-data:
