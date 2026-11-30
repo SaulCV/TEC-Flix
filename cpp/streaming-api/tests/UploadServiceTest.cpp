@@ -1,4 +1,5 @@
 #include "streaming/UploadService.hpp"
+#include "streaming/UploadController.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -364,6 +365,106 @@ TEST(UploadServiceDeleteTest, ReturnsNotFoundAndBadRequestForMissingOrInvalidIds
     const DeleteResult badVideo = service.deleteVideo("kevin", "bad/video");
     EXPECT_EQ(badVideo.httpStatus, 400);
     EXPECT_EQ(badVideo.error, "invalid_video_id");
+
+    std::filesystem::remove_all(root);
+}
+
+    namespace {
+
+class FailingTranscoder final : public FFmpegTranscoder {
+public:
+    TranscodeResult transcode(const std::filesystem::path&,
+                              const std::filesystem::path&,
+                              const TranscodeConfig&) const override {
+        TranscodeResult failed;
+        failed.status = TranscodeStatus::Failed;
+        failed.error = "simulated ffmpeg failure";
+        return failed;
+    }
+};
+
+} // namespace
+
+TEST(UploadServiceTranscodeTest, RollsBackStorageAndQuotaWhenTranscodingFails) {
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / "tecflix_service_transcode_fail";
+    std::filesystem::remove_all(root);
+
+    StubDeleteQuotaClient quotaClient;
+    VideoStorage storage(root);
+    FailingTranscoder failingTranscoder;
+    UploadService service(quotaClient, storage, 1024 * 1024, {}, &failingTranscoder);
+
+    UploadRequest req;
+    req.userId = "kevin";
+    req.contentType = "multipart/form-data; boundary=----BoundaryTest";
+    req.body =
+        "------BoundaryTest\r\n"
+        "Content-Disposition: form-data; name=\"file\"; filename=\"clip.mp4\"\r\n"
+        "Content-Type: video/mp4\r\n\r\n"
+        "0123456789\r\n"
+        "------BoundaryTest--\r\n";
+    req.contentLength = std::to_string(req.body.size());
+
+    const UploadResult result = service.upload(req);
+    EXPECT_EQ(result.httpStatus, 500);
+    EXPECT_EQ(result.error, "transcode_failure");
+    EXPECT_TRUE(result.rollbackConfirmed);
+    ASSERT_EQ(quotaClient.calls.size(), 2U);
+    EXPECT_EQ(quotaClient.calls[0].second, 10);
+    EXPECT_EQ(quotaClient.calls[1].second, -10);
+
+    std::filesystem::remove_all(root);
+}
+
+TEST(UploadControllerHttpTest, HandlesPostAndDeleteRoutesInCrow) {
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / "tecflix_controller_http";
+    std::filesystem::remove_all(root);
+
+    StubDeleteQuotaClient quotaClient;
+    VideoStorage storage(root);
+    UploadService service(quotaClient, storage, 1024 * 1024);
+
+    crow::SimpleApp app;
+    registerUploadRoute(app, service);
+    app.validate();
+
+    // POST válido
+    crow::request postReq;
+    crow::response postRes;
+    postReq.method = crow::HTTPMethod::POST;
+    postReq.url = "/users/kevin/videos";
+    postReq.add_header("Content-Type", "multipart/form-data; boundary=----BoundaryCtrl");
+    postReq.body =
+        "------BoundaryCtrl\r\n"
+        "Content-Disposition: form-data; name=\"file\"; filename=\"video.mp4\"\r\n"
+        "Content-Type: video/mp4\r\n\r\n"
+        "payload-bytes\r\n"
+        "------BoundaryCtrl--\r\n";
+    postReq.add_header("Content-Length", std::to_string(postReq.body.size()));
+    app.handle_full(postReq, postRes);
+    EXPECT_EQ(postRes.code, 201);
+
+    const auto parsed = crow::json::load(postRes.body);
+    ASSERT_TRUE(parsed);
+    const std::string videoId = parsed["video_id"].s();
+
+    // DELETE exitoso
+    crow::request delReq;
+    crow::response delRes;
+    delReq.method = crow::HTTPMethod::Delete;
+    delReq.url = "/users/kevin/videos/" + videoId;
+    app.handle_full(delReq, delRes);
+    EXPECT_EQ(delRes.code, 200);
+
+    // DELETE de video ya eliminado -> 404
+    crow::request missingReq;
+    crow::response missingRes;
+    missingReq.method = crow::HTTPMethod::Delete;
+    missingReq.url = "/users/kevin/videos/" + videoId;
+    app.handle_full(missingReq, missingRes);
+    EXPECT_EQ(missingRes.code, 404);
 
     std::filesystem::remove_all(root);
 }

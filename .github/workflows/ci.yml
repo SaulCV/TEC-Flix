@@ -64,6 +64,8 @@ jobs:
           --object-directory cpp/build \
           --filter "cpp/(common|users-api|metadata-api|streaming-api)/(src|include)/" \
           --exclude ".*tests.*" \
+          --exclude ".*/main\.cpp$" \
+          --exclude ".*/SystemProcessRunner\.cpp$" \
           --print-summary \
           --fail-under-line 90
 

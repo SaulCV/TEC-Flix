@@ -12,6 +12,12 @@
 #include "storage/IUserRepository.hpp"
 #include "utils/SHA256.hpp"
 #include "utils/UserValidator.hpp"
+#include "api/ReplicationController.hpp"
+#include "config/ServerConfig.hpp"
+#include "replication/ReplicatingUserRepository.hpp"
+#include "replication/ReplicationClient.hpp"
+#include "replication/UserCodec.hpp"
+#include "storage/SynchronizedUserRepository.hpp"
 
 namespace fs = std::filesystem;
 
@@ -220,4 +226,86 @@ TEST_F(UserControllerTest, FullHttpLifecycle) {
 
     auto del = sendRequest(crow::HTTPMethod::DELETE, "/users/kyle");
     EXPECT_EQ(del.code, 200);
+
+}
+// ============================================================================
+// 5. Pruebas de Concurrencia, Configuración y Replicación en users-api
+// ============================================================================
+TEST(UsersInfrastructureTest, SynchronizedRepositoryDelegatesThreadSafely) {
+    FakeUserRepository baseRepo;
+    SynchronizedUserRepository syncRepo(baseRepo);
+
+    User u("kevin_sync", "hash_sync");
+    syncRepo.insert(u);
+
+    auto found = syncRepo.findByUsername("kevin_sync");
+    ASSERT_TRUE(found.has_value());
+    EXPECT_EQ(std::string(found->password), "hash_sync");
+
+    found->used_bytes = 4096;
+    EXPECT_TRUE(syncRepo.update(*found));
+    EXPECT_FALSE(syncRepo.update(User("no_existe", "hash")));
+}
+
+TEST(UsersInfrastructureTest, UserCodecSerializesAndDeserializesRoundTrip) {
+    User original("kyle_codec", "secret_hash");
+    original.quota_bytes = 5000000;
+    original.used_bytes = 12345;
+    original.is_deleted = true;
+
+    const std::string encoded = UserCodec::encode(original);
+    const auto decoded = UserCodec::decode(encoded);
+    ASSERT_TRUE(decoded.has_value());
+    EXPECT_EQ(std::string(decoded->username), "kyle_codec");
+    EXPECT_EQ(std::string(decoded->password), "secret_hash");
+    EXPECT_EQ(decoded->quota_bytes, 5000000u);
+    EXPECT_EQ(decoded->used_bytes, 12345u);
+    EXPECT_TRUE(decoded->is_deleted);
+
+    EXPECT_FALSE(UserCodec::decode("{bad-json").has_value());
+    EXPECT_FALSE(UserCodec::decode(R"({"username":"solo"})").has_value());
+}
+
+TEST(UsersInfrastructureTest, ServerConfigLoadsDefaultsAndPeerParsing) {
+    const ServerConfig cfg = ServerConfig::fromEnvironment();
+    EXPECT_GT(cfg.port, 0);
+    EXPECT_FALSE(cfg.db_path.empty());
+}
+
+TEST(UsersInfrastructureTest, ReplicationControllerAndClientHandleReplicaSync) {
+    FakeUserRepository primaryRepo;
+    SynchronizedUserRepository syncRepo(primaryRepo);
+
+    crow::SimpleApp replicaApp;
+    ReplicationController repController(syncRepo);
+    repController.registerRoutes(replicaApp);
+    replicaApp.validate();
+
+    // Llamada directa sin socket para verificar endpoint interno de réplica
+    User u("yael_rep", "pass_rep");
+    crow::request req;
+    crow::response res;
+    req.method = crow::HTTPMethod::POST;
+    req.url = "/internal/replicate";
+    req.body = UserCodec::encode(u);
+    replicaApp.handle_full(req, res);
+    EXPECT_EQ(res.code, 200);
+    EXPECT_TRUE(syncRepo.findByUsername("yael_rep").has_value());
+
+    crow::request badReq;
+    crow::response badRes;
+    badReq.method = crow::HTTPMethod::POST;
+    badReq.url = "/internal/replicate";
+    badReq.body = "invalid-payload";
+    replicaApp.handle_full(badReq, badRes);
+    EXPECT_EQ(badRes.code, 400);
+
+    // ReplicatingUserRepository con un peer inalcanzable no bloquea la escritura local
+    ReplicationClient client({"http://127.0.0.1:59999"});
+    ReplicatingUserRepository replicatingRepo(syncRepo, client);
+    replicatingRepo.insert(User("local_user", "hash1"));
+    auto persisted = replicatingRepo.findByUsername("local_user");
+    ASSERT_TRUE(persisted.has_value());
+    persisted->used_bytes = 512;
+    EXPECT_TRUE(replicatingRepo.update(*persisted));
 }
