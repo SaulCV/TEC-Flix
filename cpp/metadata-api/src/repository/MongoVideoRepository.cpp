@@ -16,7 +16,7 @@
 #include <stdexcept>
 #include <mongocxx/options/index.hpp>
 #include <mongocxx/pipeline.hpp>
-
+#include <cstdint>
 using bsoncxx::builder::stream::close_array;
 using bsoncxx::builder::stream::close_document;
 using bsoncxx::builder::stream::document;
@@ -125,23 +125,23 @@ PaginatedVideos MongoVideoRepository::findCatalog(const CatalogQuery& query) {
                       << open_document << "autor" << query.user << close_document
                       << close_array << finalize);
 
-    const long long skip = static_cast<long long>(query.page - 1) * query.limit;
-    const long long limit = static_cast<long long>(query.limit);
+    const std::int64_t skip = static_cast<std::int64_t>(query.page - 1) * query.limit;
+    const std::int64_t limit = static_cast<std::int64_t>(query.limit);
 
     // Pipeline único con $facet: ejecuta conteo total y página ordenada en 1 solo round-trip
     mongocxx::pipeline pipe;
     pipe.match(filter.view());
 
     auto facetDoc = document{}
-        << "metadata" << open_array
-            << open_document << "$count" << "total" << close_document
-        << close_array
-        << "data" << open_array
-            << open_document << "$sort" << open_document << query.sortBy << query.sortDir << close_document << close_document
-            << open_document << "$skip" << skip << close_document
-            << open_document << "$limit" << limit << close_document
-        << close_array
-        << finalize;
+    << "metadata" << open_array
+        << open_document << "$count" << "total" << close_document
+    << close_array
+    << "data" << open_array
+        << open_document << "$sort" << open_document << query.sortBy << static_cast<std::int32_t>(query.sortDir) << close_document << close_document
+        << open_document << "$skip" << skip << close_document
+        << open_document << "$limit" << limit << close_document
+    << close_array
+    << finalize;
 
     pipe.facet(facetDoc.view());
 
