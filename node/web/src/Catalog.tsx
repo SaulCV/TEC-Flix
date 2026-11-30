@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
+  createVideoMetadata,
   deleteVideoMetadata,
+  getDashManifestUrl,
   getVideos,
+  uploadVideo,
   updateVideoMetadata,
   type AuthenticatedUser,
   type VideoMetadata,
@@ -34,6 +37,7 @@ function Catalog({ user, onLogout }: CatalogProps) {
   const [editingVideoId, setEditingVideoId] = useState<string | null>(null);
   const [deletingVideo, setDeletingVideo] = useState<VideoMetadata | null>(null);
   const [playingVideo, setPlayingVideo] = useState<VideoMetadata | null>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -123,6 +127,9 @@ function Catalog({ user, onLogout }: CatalogProps) {
               onClick={() => { setSortOrder((currentOrder) => currentOrder === 'asc' ? 'desc' : 'asc'); setPage(1); }}
             >
               {sortOrder === 'asc' ? 'Ascendente ↑' : 'Descendente ↓'}
+            </button>
+            <button className="primary-button upload-video-button" type="button" onClick={() => setUploadOpen(true)}>
+              Subir video
             </button>
           </div>
         </div>
@@ -215,6 +222,17 @@ function Catalog({ user, onLogout }: CatalogProps) {
           saving={mutating}
         />
       )}
+      {uploadOpen && (
+        <VideoUploadModal
+          user={user}
+          onClose={() => setUploadOpen(false)}
+          onUploaded={() => {
+            setUploadOpen(false);
+            setPage(1);
+            setRefreshVersion((version) => version + 1);
+          }}
+        />
+      )}
       {deletingVideo && deletingVideo.autor === user.username && (
         <div className="modal-overlay">
           <section className="metadata-modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-dialog-title">
@@ -231,6 +249,106 @@ function Catalog({ user, onLogout }: CatalogProps) {
       )}
       {playingVideo && <PlayerModal video={playingVideo} onClose={closePlayer} />}
     </main>
+  );
+}
+
+function VideoUploadModal({
+  user,
+  onClose,
+  onUploaded,
+}: {
+  user: AuthenticatedUser;
+  onClose: () => void;
+  onUploaded: () => void;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [title, setTitle] = useState('');
+  const [duration, setDuration] = useState('');
+  const [theme, setTheme] = useState('');
+  const [access, setAccess] = useState<VideoMetadata['estado_acceso']>('público');
+  const [tags, setTags] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const normalizedTitle = title.trim();
+    const normalizedTheme = theme.trim();
+    const durationSeconds = Number(duration);
+
+    if (!file || file.size === 0) {
+      setError('Selecciona un archivo de video que no esté vacío.');
+      return;
+    }
+    if (!normalizedTitle || !normalizedTheme || !Number.isSafeInteger(durationSeconds) || durationSeconds <= 0) {
+      setError('Completa el título, el tema y una duración válida en segundos.');
+      return;
+    }
+
+    setError('');
+    setSubmitting(true);
+    try {
+      const uploaded = await uploadVideo(user.username, file);
+      try {
+        await createVideoMetadata({
+          titulo: normalizedTitle,
+          autor: user.username,
+          duracion: durationSeconds,
+          tema: normalizedTheme,
+          etiquetas: tags.split(',').map((tag) => tag.trim()).filter(Boolean),
+          estado_acceso: access,
+          url_stream: getDashManifestUrl(user.username, uploaded.videoId),
+        });
+      } catch (metadataError) {
+        const detail = metadataError instanceof Error ? metadataError.message : 'Error desconocido.';
+        setError(`El archivo quedó almacenado (ID ${uploaded.videoId}), pero no se pudo confirmar su registro en el catálogo: ${detail}`);
+        return;
+      }
+      onUploaded();
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : 'No se pudo cargar el video.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="modal-overlay">
+      <section className="metadata-modal upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-dialog-title">
+        <p className="eyebrow">Publica en TEC-Flix</p>
+        <h2 id="upload-dialog-title">Subir video</h2>
+        <p className="modal-description">Completa los datos del video y selecciona el archivo que se enviará al servicio de streaming.</p>
+        <form className="metadata-form" onSubmit={(event) => void submit(event)}>
+          <label htmlFor="upload-file">Archivo de video</label>
+          <input
+            id="upload-file"
+            type="file"
+            accept=".mp4,.webm,.mov,.mkv,video/mp4,video/webm,video/quicktime,video/x-matroska"
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            required
+          />
+          <label htmlFor="upload-title">Título</label>
+          <input id="upload-title" value={title} onChange={(event) => setTitle(event.target.value)} required />
+          <label htmlFor="upload-duration">Duración <span>(segundos)</span></label>
+          <input id="upload-duration" type="number" min="1" step="1" value={duration} onChange={(event) => setDuration(event.target.value)} required />
+          <label htmlFor="upload-theme">Tema</label>
+          <input id="upload-theme" value={theme} onChange={(event) => setTheme(event.target.value)} required />
+          <label htmlFor="upload-access">Visibilidad</label>
+          <select id="upload-access" value={access} onChange={(event) => setAccess(event.target.value as VideoMetadata['estado_acceso'])}>
+            <option value="público">Público</option>
+            <option value="privado">Privado</option>
+          </select>
+          <label htmlFor="upload-tags">Etiquetas <span>(separadas por comas)</span></label>
+          <input id="upload-tags" value={tags} onChange={(event) => setTags(event.target.value)} />
+          <p className="upload-note">La carga guarda el original. Podrá reproducirse cuando el servidor haya publicado sus archivos MPEG-DASH.</p>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="modal-actions">
+            <button className="secondary-button" type="button" disabled={submitting} onClick={onClose}>Cancelar</button>
+            <button className="primary-button" type="submit" disabled={submitting}>{submitting ? 'Subiendo video…' : 'Subir video'}</button>
+          </div>
+        </form>
+      </section>
+    </div>
   );
 }
 
